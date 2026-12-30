@@ -24,20 +24,46 @@ const tables = {
   backups: ['date', 'kind', 'ok']
 }
 const relations = {
-  docId: 'docs', eventId: 'events', account: 'accounts', itemId: 'items', billId: 'bills'
+  docId: 'docs',
+  eventId: 'events',
+  account: 'accounts',
+  itemId: 'items',
+  billId: 'bills'
 }
-const integers = new Set(['debit', 'credit', 'cash', 'delta', 'qty', 'value', 'amount', 'active', 'left', 'ok'])
+const integers = new Set([
+  'debit',
+  'credit',
+  'cash',
+  'delta',
+  'qty',
+  'value',
+  'amount',
+  'active',
+  'left',
+  'ok'
+])
 const quote = s => '"' + s + '"'
-const schema = Object.entries(tables).map(([table, fields]) => {
-  const columns = ['id TEXT NOT NULL PRIMARY KEY', "data TEXT NOT NULL CHECK(json_valid(data) AND json_extract(data,'$.id')=id)"]
-  for (const f of fields) {
-    let column = quote(f) + (integers.has(f) ? ' INTEGER' : ' TEXT') +
-      " GENERATED ALWAYS AS (json_extract(data,'$." + f + "')) STORED NOT NULL"
-    if (Object.hasOwn(relations, f)) column += ' REFERENCES ' + relations[f] + '(id)'
-    columns.push(column)
-  }
-  return 'CREATE TABLE ' + quote(table) + '(' + columns.join(',') + ') STRICT;'
-}).join('\n') + String.raw`
+const schema =
+  Object.entries(tables)
+    .map(([table, fields]) => {
+      const columns = [
+        'id TEXT NOT NULL PRIMARY KEY',
+        "data TEXT NOT NULL CHECK(json_valid(data) AND json_extract(data,'$.id')=id)"
+      ]
+      for (const f of fields) {
+        let column =
+          quote(f) +
+          (integers.has(f) ? ' INTEGER' : ' TEXT') +
+          " GENERATED ALWAYS AS (json_extract(data,'$." +
+          f +
+          "')) STORED NOT NULL"
+        if (Object.hasOwn(relations, f)) column += ' REFERENCES ' + relations[f] + '(id)'
+        columns.push(column)
+      }
+      return 'CREATE TABLE ' + quote(table) + '(' + columns.join(',') + ') STRICT;'
+    })
+    .join('\n') +
+  String.raw`
 CREATE UNIQUE INDEX item_code ON items(code COLLATE NOCASE);
 CREATE UNIQUE INDEX item_barcode ON items(barcode) WHERE barcode <> '';
 CREATE UNIQUE INDEX document_number ON docs(no);
@@ -75,12 +101,19 @@ function configure(db) {
 
 function verify(db) {
   check(db.prepare('PRAGMA user_version').get().user_version === SCHEMA, 'Versi basis data tidak didukung.')
-  check(db.prepare('PRAGMA integrity_check(1)').get().integrity_check === 'ok', 'Pemeriksaan integritas SQLite gagal.')
+  check(
+    db.prepare('PRAGMA integrity_check(1)').get().integrity_check === 'ok',
+    'Pemeriksaan integritas SQLite gagal.'
+  )
   check(!db.prepare('PRAGMA foreign_key_check').get(), 'Ada relasi data yang terputus.')
 }
 
 function definitions(db) {
-  return db.prepare("SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name").all()
+  return db
+    .prepare(
+      "SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name"
+    )
+    .all()
 }
 
 export function inspectDatabase(file) {
@@ -90,8 +123,10 @@ export function inspectDatabase(file) {
     configure(db)
     db.exec('PRAGMA query_only=ON')
     expected.exec(schema)
-    check(JSON.stringify(definitions(db)) === JSON.stringify(definitions(expected)),
-      'Struktur database cadangan tidak sesuai.')
+    check(
+      JSON.stringify(definitions(db)) === JSON.stringify(definitions(expected)),
+      'Struktur database cadangan tidak sesuai.'
+    )
     verify(db)
     const company = db.prepare("SELECT data FROM settings WHERE id='profile'").get()
     check(company, 'Profil usaha tidak ditemukan pada cadangan.')
@@ -141,9 +176,16 @@ export class Storage {
     }
   }
 
-  verify() { verify(this.handle) }
-  async snapshot(target) { await backup(this.handle, target, { rate: 512 }) }
-  close() { this.cache.clear(); this.handle.close() }
+  verify() {
+    verify(this.handle)
+  }
+  async snapshot(target) {
+    await backup(this.handle, target, { rate: 512 })
+  }
+  close() {
+    this.cache.clear()
+    this.handle.close()
+  }
 
   get(name, id) {
     check(Object.hasOwn(tables, name), 'Tabel tidak terdaftar.')
@@ -155,7 +197,10 @@ export class Storage {
   put(name, row) {
     check(Object.hasOwn(tables, name) && typeof row.id === 'string' && row.id, 'Data tidak lengkap.')
     const immutable = ['moves', 'billHistory', 'ledger', 'audit', 'backups'].includes(name)
-    const sql = 'INSERT INTO ' + quote(name) + '(id,data) VALUES (?,?)' +
+    const sql =
+      'INSERT INTO ' +
+      quote(name) +
+      '(id,data) VALUES (?,?)' +
       (immutable ? '' : ' ON CONFLICT(id) DO UPDATE SET data=excluded.data')
     this.stmt(sql).run(row.id, JSON.stringify(row))
   }
@@ -167,18 +212,32 @@ export class Storage {
 
   list(name, filter = {}, { from, until, reverse = false, limit, offset = 0 } = {}) {
     check(Object.hasOwn(tables, name), 'Tabel tidak terdaftar.')
-    const conditions = [], values = []
+    const conditions = [],
+      values = []
     for (const [key, value] of Object.entries(filter)) {
       check(tables[name].includes(key) || key === 'id', 'Filter tidak dikenali.')
       conditions.push(quote(key) + '=?')
       values.push(typeof value === 'boolean' ? Number(value) : value)
     }
-    if (from) { conditions.push('date>=?'); values.push(from) }
-    if (until) { conditions.push('date<=?'); values.push(until) }
-    const sql = 'SELECT data FROM ' + quote(name) + (conditions.length ? ' WHERE ' + conditions.join(' AND ') : '') +
-      ' ORDER BY rowid ' + (reverse ? 'DESC' : 'ASC') + (limit != null ? ' LIMIT ? OFFSET ?' : '')
+    if (from) {
+      conditions.push('date>=?')
+      values.push(from)
+    }
+    if (until) {
+      conditions.push('date<=?')
+      values.push(until)
+    }
+    const sql =
+      'SELECT data FROM ' +
+      quote(name) +
+      (conditions.length ? ' WHERE ' + conditions.join(' AND ') : '') +
+      ' ORDER BY rowid ' +
+      (reverse ? 'DESC' : 'ASC') +
+      (limit != null ? ' LIMIT ? OFFSET ?' : '')
     if (limit != null) values.push(limit, offset)
-    return this.stmt(sql).all(...values).map(row => JSON.parse(row.data))
+    return this.stmt(sql)
+      .all(...values)
+      .map(row => JSON.parse(row.data))
   }
 
   next(id) {
@@ -188,15 +247,20 @@ export class Storage {
   }
 
   totals(from, until) {
-    const results = this.stmt('SELECT account, SUM(debit-credit) AS balance FROM ledger WHERE date BETWEEN ? AND ? GROUP BY account').all(from, until)
+    const results = this.stmt(
+      'SELECT account, SUM(debit-credit) AS balance FROM ledger WHERE date BETWEEN ? AND ? GROUP BY account'
+    ).all(from, until)
     return Object.fromEntries(results.map(row => [row.account, safe(row.balance)]))
   }
 
   // Independent checks for damaged or inconsistent data. Individual journal
   // discrepancies and broken stock chains can cancel out in an overall sum.
   controls(until) {
-    const cash = this.stmt('SELECT coalesce(sum(debit-credit),0) AS value FROM ledger WHERE cash=1 AND date<=?').get(until).value
-    const entries = this.stmt(`SELECT count(*) AS n FROM (
+    const cash = this.stmt(
+      'SELECT coalesce(sum(debit-credit),0) AS value FROM ledger WHERE cash=1 AND date<=?'
+    ).get(until).value
+    const entries = this.stmt(
+      `SELECT count(*) AS n FROM (
       SELECT e.id, e.data, sum(l.debit) AS dr, sum(l.credit) AS cr,
         max(l.date<>e.date OR l.docId<>e.docId OR l.no<>e.no OR l.debit<0 OR l.credit<0
           OR (l.debit>0)=(l.credit>0) OR l.cash<>(coalesce(json_extract(a.data,'$.cash'),'')<>'')
@@ -204,49 +268,72 @@ export class Storage {
       FROM events e LEFT JOIN ledger l ON l.eventId=e.id LEFT JOIN accounts a ON a.id=l.account
       WHERE e.date<=? GROUP BY e.rowid
       HAVING invalid OR coalesce(dr,0)<>coalesce(cr,0) OR coalesce(dr,0)<>json_extract(e.data,'$.debit')
-    )`).get(until).n
-    const stock = this.stmt(`SELECT count(*) AS n FROM (
+    )`
+    ).get(until).n
+    const stock = this.stmt(
+      `SELECT count(*) AS n FROM (
       SELECT qty,value,delta,amount,date,json_extract(data,'$.start') AS start,
         json_extract(data,'$.beforeValue') AS beforeValue,
         lag(qty,1,0) OVER item AS priorQty,lag(value,1,0) OVER item AS priorValue,lag(date) OVER item AS priorDate
       FROM moves WHERE date<=? WINDOW item AS (PARTITION BY itemId ORDER BY rowid)
     ) WHERE qty<0 OR value<0 OR (qty=0 AND value<>0) OR start<>priorQty OR beforeValue<>priorValue
-      OR priorQty+delta<>qty OR priorValue+amount<>value OR priorDate>date`).get(until).n
-    const bills = this.stmt(`SELECT count(*) AS n FROM bills b
+      OR priorQty+delta<>qty OR priorValue+amount<>value OR priorDate>date`
+    ).get(until).n
+    const bills = this.stmt(
+      `SELECT count(*) AS n FROM bills b
       LEFT JOIN billHistory h ON h.rowid=(SELECT max(rowid) FROM billHistory WHERE billId=b.id)
       WHERE b.date<=? AND (h.id IS NULL OR json_extract(h.data,'$.state')<>json(b.data)
-        OR b."left"<0 OR b."left"<>json_extract(b.data,'$.amount')+json_extract(b.data,'$.adjusted')-json_extract(b.data,'$.paid'))`).get(until).n
-    return {cash,entries,stock,bills}
+        OR b."left"<0 OR b."left"<>json_extract(b.data,'$.amount')+json_extract(b.data,'$.adjusted')-json_extract(b.data,'$.paid'))`
+    ).get(until).n
+    return { cash, entries, stock, bills }
   }
 
   operating(from, until) {
-    return this.stmt("SELECT coalesce(sum(json_extract(data,'$.effects.purchased')),0) AS purchased, coalesce(sum(json_extract(data,'$.effects.waste')),0) AS waste FROM events WHERE date BETWEEN ? AND ?").get(from, until)
+    return this.stmt(
+      "SELECT coalesce(sum(json_extract(data,'$.effects.purchased')),0) AS purchased, coalesce(sum(json_extract(data,'$.effects.waste')),0) AS waste FROM events WHERE date BETWEEN ? AND ?"
+    ).get(from, until)
   }
 
   daily(from, until) {
-    return this.stmt(`SELECT date,
+    return this.stmt(
+      `SELECT date,
       sum(CASE WHEN account LIKE '41%' THEN credit-debit ELSE 0 END) AS sales,
       sum(CASE WHEN substr(account,1,1) IN ('4','5','6') THEN credit-debit ELSE 0 END) AS profit,
       sum(CASE WHEN cash=1 AND kind<>'opening' AND
         (kind<>'reverse' OR json_extract(data,'$.reverses') IS NOT 'opening') THEN debit-credit ELSE 0 END) AS cash
-      FROM ledger WHERE date BETWEEN ? AND ? GROUP BY date ORDER BY date`).all(from, until)
+      FROM ledger WHERE date BETWEEN ? AND ? GROUP BY date ORDER BY date`
+    ).all(from, until)
   }
 
   // Only pull full document snapshots for the active slice of the list.
   documents({ type, stage, filter, open = false, query, from, until, offset = 0, limit = 100 }) {
-    const cond = [], args = []
+    const cond = [],
+      args = []
     if (type) {
       const types = Array.isArray(type) ? type : [type]
       cond.push('type IN (' + types.map(() => '?').join(',') + ')')
       args.push(...types)
     }
-    if (stage) { cond.push('stage=?'); args.push(stage) }
-    if (filter === 'active') cond.push("stage IN ('processing','design','approval','revision','approved','print','finishing')")
-    if (filter === 'unpaid') cond.push("stage NOT IN ('reversed','cancelled') AND json_extract(data,'$.paid') - coalesce(json_extract(data,'$.refundTotal'),0) < json_extract(data,'$.total') - coalesce(json_extract(data,'$.cancelled'),0) - json_extract(data,'$.returns')")
+    if (stage) {
+      cond.push('stage=?')
+      args.push(stage)
+    }
+    if (filter === 'active')
+      cond.push("stage IN ('processing','design','approval','revision','approved','print','finishing')")
+    if (filter === 'unpaid')
+      cond.push(
+        "stage NOT IN ('reversed','cancelled') AND json_extract(data,'$.paid') - coalesce(json_extract(data,'$.refundTotal'),0) < json_extract(data,'$.total') - coalesce(json_extract(data,'$.cancelled'),0) - json_extract(data,'$.returns')"
+      )
     if (filter === 'pending') cond.push("stage IN ('ordered','shipping','partial')")
     if (open) cond.push("stage NOT IN ('reversed','cancelled','delivered','received','closed')")
-    if (from) { cond.push('date>=?'); args.push(from) }
-    if (until) { cond.push('date<=?'); args.push(until) }
+    if (from) {
+      cond.push('date>=?')
+      args.push(from)
+    }
+    if (until) {
+      cond.push('date<=?')
+      args.push(until)
+    }
     if (query) {
       cond.push(`(
         instr(lower(concat_ws(' ',docs.no,json_extract(docs.data,'$.party'),json_extract(docs.data,'$.phone'),
@@ -258,23 +345,39 @@ export class Storage {
         OR docs.id IN (SELECT b.docId FROM bills b WHERE instr(lower(concat_ws(' ',b.no,json_extract(b.data,'$.party'),
           json_extract(b.data,'$.phone'))),lower(?))>0)
       )`)
-      args.push(query,query,query,query,query)
+      args.push(query, query, query, query, query)
     }
-    const sql = 'SELECT data FROM docs' + (cond.length ? ' WHERE ' + cond.join(' AND ') : '') +
+    const sql =
+      'SELECT data FROM docs' +
+      (cond.length ? ' WHERE ' + cond.join(' AND ') : '') +
       ' ORDER BY date DESC,rowid DESC LIMIT ? OFFSET ?'
-    return this.stmt(sql).all(...args, limit, offset).map(r => JSON.parse(r.data))
+    return this.stmt(sql)
+      .all(...args, limit, offset)
+      .map(r => JSON.parse(r.data))
   }
 
   latest(table, until) {
     const key = { moves: 'itemId', billHistory: 'billId', events: 'docId' }[table]
     check(typeof key === 'string', 'Rekap tidak tersedia.')
-    const sql = 'SELECT data FROM ' + table + ' WHERE rowid IN (SELECT max(rowid) FROM ' +
-      table + ' WHERE date<=? GROUP BY ' + key + ') ORDER BY rowid DESC'
-    return this.stmt(sql).all(until).map(row => JSON.parse(row.data))
+    const sql =
+      'SELECT data FROM ' +
+      table +
+      ' WHERE rowid IN (SELECT max(rowid) FROM ' +
+      table +
+      ' WHERE date<=? GROUP BY ' +
+      key +
+      ') ORDER BY rowid DESC'
+    return this.stmt(sql)
+      .all(until)
+      .map(row => JSON.parse(row.data))
   }
 
-  orderSnapshots(until,type='order') {
-    const sql = "SELECT data FROM events WHERE rowid IN (SELECT max(e.rowid) FROM docs d JOIN events e ON d.id=e.docId WHERE d.type=? AND e.date<=? GROUP BY e.docId)"
-    return this.stmt(sql).all(type,until).map(row => JSON.parse(row.data).after).filter(d => d.stage !== 'reversed')
+  orderSnapshots(until, type = 'order') {
+    const sql =
+      'SELECT data FROM events WHERE rowid IN (SELECT max(e.rowid) FROM docs d JOIN events e ON d.id=e.docId WHERE d.type=? AND e.date<=? GROUP BY e.docId)'
+    return this.stmt(sql)
+      .all(type, until)
+      .map(row => JSON.parse(row.data).after)
+      .filter(d => d.stage !== 'reversed')
   }
 }

@@ -3,4 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { App, Guard } from './App'
 import './styles.css'
 
-createRoot(document.getElementById('root')!).render(<Guard><App/></Guard>)
+createRoot(document.getElementById('root')!).render(
+  <Guard>
+    <App />
+  </Guard>
+)

@@ -47,17 +47,30 @@ export function finance(t, input) {
   } else if (action === 'manualBill') {
     const type = choice(input.type, ['ar', 'ap', 'loan'])
     const counter = t.db.get('accounts', input.counter)
-    check(counter?.active && (counter.cash || (type === 'ar' ? counter.id.startsWith('42') :
-      type === 'ap' && (counter.id.startsWith('61') || counter.id === '1401'))),
-    'Pilih akun lawan yang sesuai.', 'counter')
+    check(
+      counter?.active &&
+        (counter.cash ||
+          (type === 'ar'
+            ? counter.id.startsWith('42')
+            : type === 'ap' && (counter.id.startsWith('61') || counter.id === '1401'))),
+      'Pilih akun lawan yang sesuai.',
+      'counter'
+    )
     if (t.reference) {
-      const no=t.reference.toUpperCase()
-      const document=t.db.list('docs',{no})[0]
-      const existing=t.db.list('bills',{no})[0]
-      check((!document||document.stage==='reversed')&&(!existing||existing.void),
-        'Referensi sudah terdaftar. Gunakan tagihan dari dokumen asal.','reference')
+      const no = t.reference.toUpperCase()
+      const document = t.db.list('docs', { no })[0]
+      const existing = t.db.list('bills', { no })[0]
+      check(
+        (!document || document.stage === 'reversed') && (!existing || existing.void),
+        'Referensi sudah terdaftar. Gunakan tagihan dari dokumen asal.',
+        'reference'
+      )
       const prior = t.db.get('settings', 'ref:' + t.reference.toLowerCase())
-      check(!prior || t.db.get('docs', prior.docId)?.stage === 'reversed', 'Referensi tagihan ini sudah dipakai.', 'reference')
+      check(
+        !prior || t.db.get('docs', prior.docId)?.stage === 'reversed',
+        'Referensi tagihan ini sudah dipakai.',
+        'reference'
+      )
       t.db.put('settings', { id: 'ref:' + t.reference.toLowerCase(), docId: d.id })
     }
     d.counter = counter.id
@@ -107,7 +120,14 @@ export function pay(t, input) {
     check(cost, 'Biaya terkait tidak ditemukan.')
     cost.paid += amount
   }
-  t.details = { amount, interest, account: input.account, billId: bill.id, party: bill.party, billNo: bill.no }
+  t.details = {
+    amount,
+    interest,
+    account: input.account,
+    billId: bill.id,
+    party: bill.party,
+    billNo: bill.no
+  }
 }
 
 export function adjustment(t, input) {
@@ -121,7 +141,7 @@ export function adjustment(t, input) {
   t.post(add ? '4203' : '6109', -move.amount, t.reason)
   d.total = Math.abs(move.amount)
   d.itemId = item.id
-  d.direction=input.direction
-  d.qty=q
+  d.direction = input.direction
+  d.qty = q
   d.reason = t.reason
 }

@@ -7,13 +7,22 @@ export function purchase(t, input) {
   const order = quote(input, id => t.item(id), true)
   Object.assign(d, order, identity(input), {
     stage: input.shipping ? 'shipping' : 'ordered',
-    source: str(input.source, 'Sumber', false, 80), store: str(input.store, 'Marketplace', false, 80),
-    tracking: str(input.tracking, 'Resi', false, 150), invoice: str(input.invoice, 'Faktur', false, 150),
-    reference: t.reference, goods: order.total, total: safe(order.total + order.expense),
-    received: 0, receivedNet: 0, cancelled: 0, due: input.due ? day(input.due) : ''
+    source: str(input.source, 'Sumber', false, 80),
+    store: str(input.store, 'Marketplace', false, 80),
+    tracking: str(input.tracking, 'Resi', false, 150),
+    invoice: str(input.invoice, 'Faktur', false, 150),
+    reference: t.reference,
+    goods: order.total,
+    total: safe(order.total + order.expense),
+    received: 0,
+    receivedNet: 0,
+    cancelled: 0,
+    due: input.due ? day(input.due) : ''
   })
   const costs = allocate(d.expense, order.total ? d.lines.map(l => l.net) : d.lines.map(l => l.q))
-  d.lines.forEach((l, i) => { l.expense = costs[i] })
+  d.lines.forEach((l, i) => {
+    l.expense = costs[i]
+  })
   const paid = t.payments(input, d.total, -1)
   d.paid = d.advance = paid
   t.post('1202', paid, 'Uang muka pembelian')
@@ -21,15 +30,20 @@ export function purchase(t, input) {
 }
 
 function receive(t, input, d) {
-  const list = input.full ? d.lines.map((l, index) => ({ index, q: l.q - l.receivedQ })).filter(r => r.q) :
-    rows(input.receipts, 1).map(r => ({ index: r.index, q: quantity(r.qty) }))
+  const list = input.full
+    ? d.lines.map((l, index) => ({ index, q: l.q - l.receivedQ })).filter(r => r.q)
+    : rows(input.receipts, 1).map(r => ({ index: r.index, q: quantity(r.qty) }))
   check(list.length > 0 && new Set(list.map(r => r.index)).size === list.length, 'Periksa baris penerimaan.')
-  let goods = 0, expense = 0
+  let goods = 0,
+    expense = 0
   const detail = []
   for (const { index, q } of list) {
     const l = d.lines[index]
-    check(Number.isInteger(index) && l && q > 0 && l.receivedQ + q <= l.q,
-      'Penerimaan melebihi jumlah pesanan.', 'qty')
+    check(
+      Number.isInteger(index) && l && q > 0 && l.receivedQ + q <= l.q,
+      'Penerimaan melebihi jumlah pesanan.',
+      'qty'
+    )
     const amount = portion(l.net, l.receivedQ, q, l.q)
     const other = portion(l.expense, l.receivedQ, q, l.q)
     const base = portion(l.baseQ, l.receivedQ, q, l.q)
@@ -68,15 +82,18 @@ function receive(t, input, d) {
 
 export function shipment(t, input) {
   const d = t.load(input.docId, ['purchase'])
-  check(['ordered','shipping','partial'].includes(d.stage), 'Pesanan sudah selesai atau dibatalkan.')
-  const tracking = str(input.tracking ?? d.tracking,'Resi',false,150)
-  const invoice = str(input.invoice ?? d.invoice,'Faktur',false,150)
+  check(['ordered', 'shipping', 'partial'].includes(d.stage), 'Pesanan sudah selesai atau dibatalkan.')
+  const tracking = str(input.tracking ?? d.tracking, 'Resi', false, 150)
+  const invoice = str(input.invoice ?? d.invoice, 'Faktur', false, 150)
   const reference = input.reference == null ? d.reference : t.reference
-  check(d.stage==='ordered' || tracking!==d.tracking || invoice!==d.invoice || reference!==d.reference,
-    'Rincian pengiriman belum berubah.','tracking')
-  if (d.stage==='ordered') d.stage='shipping'
-  Object.assign(d,{tracking,invoice,reference})
-  t.details.shipment = {tracking,invoice,reference}
+  check(
+    d.stage === 'ordered' || tracking !== d.tracking || invoice !== d.invoice || reference !== d.reference,
+    'Rincian pengiriman belum berubah.',
+    'tracking'
+  )
+  if (d.stage === 'ordered') d.stage = 'shipping'
+  Object.assign(d, { tracking, invoice, reference })
+  t.details.shipment = { tracking, invoice, reference }
 }
 
 export function receipt(t, input) {
@@ -88,10 +105,15 @@ export function receipt(t, input) {
 export function advance(t, input) {
   const d = t.load(input.docId, ['purchase', 'order'])
   const buying = d.type === 'purchase'
-  check(!['delivered', 'cancelled', 'received', 'closed'].includes(d.stage),
-    'Dokumen ini tidak menerima uang muka. Gunakan menu tagihan untuk pelunasan.')
-  if (buying) check(!t.db.list('bills', { docId: d.id }).some(b => !b.void && b.left && b.type === 'ap'),
-    'Lunasi tagihan penerimaan terlebih dahulu.')
+  check(
+    !['delivered', 'cancelled', 'received', 'closed'].includes(d.stage),
+    'Dokumen ini tidak menerima uang muka. Gunakan menu tagihan untuk pelunasan.'
+  )
+  if (buying)
+    check(
+      !t.db.list('bills', { docId: d.id }).some(b => !b.void && b.left && b.type === 'ap'),
+      'Lunasi tagihan penerimaan terlebih dahulu.'
+    )
   const max = buying ? d.total - d.received - d.advance : d.total - d.advance
   const paid = t.payments(input, max, buying ? -1 : 1)
   check(paid > 0, 'Masukkan nominal uang muka.', 'paid')
@@ -105,18 +127,25 @@ export function refund(t, type, amount, input) {
   const value = money(input.refund, 'refund')
   check(value <= amount, 'Nominal refund melebihi hak pengembalian.', 'refund')
   if (!amount) return
-  d.refundTotal=safe((d.refundTotal||0)+amount)
-  check(d.refundTotal<=d.paid,'Nilai refund melampaui pembayaran.')
+  d.refundTotal = safe((d.refundTotal || 0) + amount)
+  check(d.refundTotal <= d.paid, 'Nilai refund melampaui pembayaran.')
   const buyer = type === 'toBuyer'
   if (value) {
     t.cash(input.account, buyer ? -value : value, 'Pengembalian dana')
     d.refunded = safe((d.refunded || 0) + value)
   }
   if (amount > value) {
-    t.openBill(type, amount - value, {
-      party: input.party || d.party || 'Refund ' + d.no, phone: d.phone,
-      due: input.due || t.date, note: t.reason
-    }, 'refund')
+    t.openBill(
+      type,
+      amount - value,
+      {
+        party: input.party || d.party || 'Refund ' + d.no,
+        phone: d.phone,
+        due: input.due || t.date,
+        note: t.reason
+      },
+      'refund'
+    )
   }
   t.details.refund = { amount, paid: value }
 }

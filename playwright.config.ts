@@ -7,6 +7,6 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   timeout: 90000,
-  expect: {timeout: 10000},
+  expect: { timeout: 10000 },
   use: { actionTimeout: 10000, navigationTimeout: 20000 }
 })

@@ -31,10 +31,15 @@ export function vendor(t, input) {
   const d = openJob(t)
   jobLine(d, input.index)
   const job = {
-    id: t.uuid(), no: t.no, index: input.index,
-    party: str(input.party, 'Nama vendor', true, 150), note: t.note,
-    fee: money(input.amount, 'amount', true), freight: money(input.freight, 'freight'),
-    deadline: input.deadline ? day(input.deadline) : '', stage: 'ordered'
+    id: t.uuid(),
+    no: t.no,
+    index: input.index,
+    party: str(input.party, 'Nama vendor', true, 150),
+    note: t.note,
+    fee: money(input.amount, 'amount', true),
+    freight: money(input.freight, 'freight'),
+    deadline: input.deadline ? day(input.deadline) : '',
+    stage: 'ordered'
   }
   d.vendors.push(job)
   t.details.vendor = job
@@ -46,8 +51,18 @@ function directCost(t, d, input) {
   const type = choice(input.costType, ['Maklon', 'Desain', 'Finishing', 'Tenaga langsung', 'Lainnya'])
   const party = str(input.party, 'Nama pihak', type === 'Maklon', 150)
   const paid = t.payments(input, amount, -1)
-  const cost = { id: t.uuid(), no: t.no, type, index: input.index, amount,
-    date: t.date, party, paid, vendorId: input.vendorId || '', note: t.note }
+  const cost = {
+    id: t.uuid(),
+    no: t.no,
+    type,
+    index: input.index,
+    amount,
+    date: t.date,
+    party,
+    paid,
+    vendorId: input.vendorId || '',
+    note: t.note
+  }
   t.post('1303', amount, type + ' ' + party)
   if (amount > paid) t.openBill('ap', amount - paid, input, 'cost:' + cost.id)
   l.wip = safe((l.wip || 0) + amount)
@@ -65,8 +80,14 @@ export function vendorStage(t, input) {
   const job = d.vendors.find(v => v.id === input.vendorId)
   check(job && !['received', 'cancelled'].includes(job.stage), 'Pekerjaan vendor tidak tersedia.')
   job.stage = choice(input.stage, ['processing', 'shipping', 'received', 'cancelled'])
-  if (job.stage === 'received') directCost(t, d, { ...input, index: job.index,
-    amount: safe(job.fee + job.freight), party: job.party, costType: 'Maklon' })
+  if (job.stage === 'received')
+    directCost(t, d, {
+      ...input,
+      index: job.index,
+      amount: safe(job.fee + job.freight),
+      party: job.party,
+      costType: 'Maklon'
+    })
   t.details.vendor = job
 }
 
@@ -130,13 +151,23 @@ export function count(t, input) {
     const row = data[i]
     const current = balance(t.db, saved.itemId)
     const item = t.item(saved.itemId)
-    check(saved.itemId === row.itemId && saved.lastId === (current.last?.id || ''),
-      'Ada mutasi baru untuk ' + item.name + '. Periksa ulang jumlah sistem sebelum konfirmasi.')
+    check(
+      saved.itemId === row.itemId && saved.lastId === (current.last?.id || ''),
+      'Ada mutasi baru untuk ' + item.name + '. Periksa ulang jumlah sistem sebelum konfirmasi.'
+    )
     check(row.physical != null && String(row.physical).trim(), 'Isi jumlah fisik ' + item.name + '.')
     const physical = quantity(row.physical, 'physical', true)
     const delta = physical - saved.system
     const reason = str(row.reason, 'Alasan selisih ' + item.name, !!delta)
-    d.differences.push({ itemId: item.id, name: item.name, unit: item.unit, system: saved.system, physical, delta, reason })
+    d.differences.push({
+      itemId: item.id,
+      name: item.name,
+      unit: item.unit,
+      system: saved.system,
+      physical,
+      delta,
+      reason
+    })
     if (delta) {
       const add = delta > 0 && !current.qty
       check(!add || String(row.value ?? '').trim(), 'Isi nilai penambahan untuk stok yang sebelumnya kosong.')

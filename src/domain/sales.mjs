@@ -4,7 +4,17 @@ import { identity } from './posting.mjs'
 import { salesAccount, cogsAccount } from './accounts.mjs'
 import { refund } from './purchase.mjs'
 
-export const openStages = ['new', 'processing', 'design', 'approval', 'revision', 'approved', 'print', 'finishing', 'ready']
+export const openStages = [
+  'new',
+  'processing',
+  'design',
+  'approval',
+  'revision',
+  'approved',
+  'print',
+  'finishing',
+  'ready'
+]
 
 export function openJob(t, id = t.input.docId) {
   const d = t.load(id, ['order'])
@@ -21,12 +31,24 @@ export function jobLine(d, index) {
 export function usePart(t, d, index, itemId, q, reason = 'Pemakaian produksi') {
   const l = jobLine(d, index)
   const material = t.item(itemId)
-  check(material.kind === 'material' && material.active && ['print', 'vendor'].includes(l.kind),
-    'Hanya bahan terukur untuk produksi atau maklon yang dapat dipakai.')
+  check(
+    material.kind === 'material' && material.active && ['print', 'vendor'].includes(l.kind),
+    'Hanya bahan terukur untuk produksi atau maklon yang dapat dipakai.'
+  )
   check(q > 0, 'Jumlah bahan harus positif.', 'qty')
   const move = t.move(itemId, -q, null, reason, index)
   const amount = -move.amount
-  d.parts.push({ id: move.id, index, name: material.name, unit: material.unit, itemId, q, amount, wasteQ: 0, loss: 0 })
+  d.parts.push({
+    id: move.id,
+    index,
+    name: material.name,
+    unit: material.unit,
+    itemId,
+    q,
+    amount,
+    wasteQ: 0,
+    loss: 0
+  })
   if (d.type === 'sale') {
     l.cogs = safe(l.cogs + amount)
     t.post(cogsAccount[l.kind], amount, l.name)
@@ -47,10 +69,14 @@ export function consume(t, input) {
 
 export function sale(t, input) {
   const d = t.create()
-  Object.assign(d, quote(input, id => t.item(id)))
+  Object.assign(
+    d,
+    quote(input, id => t.item(id))
+  )
   if (d.type === 'order') {
     Object.assign(d, identity(input), {
-      stage: 'new', title: str(input.title, 'Nama pekerjaan', false, 180),
+      stage: 'new',
+      title: str(input.title, 'Nama pekerjaan', false, 180),
       deadline: input.deadline ? day(input.deadline, 'Tenggat') : '',
       brief: str(input.brief, 'Brief', false, 2500),
       revisionLimit: money(input.revisionLimit, 'revisionLimit'),
@@ -60,8 +86,10 @@ export function sale(t, input) {
     d.paid = d.advance = t.payments(input, d.total)
     t.post('2103', -d.advance, 'DP ' + d.no)
   } else {
-    const materials = input.materials == null ? requiredMaterials(d.lines) :
-      rows(input.materials).map(r => ({ index: r.index, itemId: r.itemId, q: quantity(r.qty) }))
+    const materials =
+      input.materials == null
+        ? requiredMaterials(d.lines)
+        : rows(input.materials).map(r => ({ index: r.index, itemId: r.itemId, q: quantity(r.qty) }))
     for (const p of materials) usePart(t, d, p.index, p.itemId, p.q)
     deliver(t, input, d)
   }
@@ -70,12 +98,21 @@ export function sale(t, input) {
 export function deliver(t, input, direct = null) {
   const d = direct || openJob(t)
   if (!direct) {
-    check(!d.vendors.some(v => !['received', 'cancelled'].includes(v.stage)), 'Selesaikan pekerjaan vendor yang terbuka.')
+    check(
+      !d.vendors.some(v => !['received', 'cancelled'].includes(v.stage)),
+      'Selesaikan pekerjaan vendor yang terbuka.'
+    )
     if (input.materials?.length) {
       for (const p of rows(input.materials)) usePart(t, d, p.index, p.itemId, quantity(p.qty))
     }
-    const missing = requiredMaterials(d.lines).filter(p => !d.parts.some(x => x.index === p.index && x.itemId === p.itemId))
-    check(!missing.length || input.noMaterials === true, 'Periksa bahan yang belum dicatat sebelum menyerahkan pesanan.', 'materials')
+    const missing = requiredMaterials(d.lines).filter(
+      p => !d.parts.some(x => x.index === p.index && x.itemId === p.itemId)
+    )
+    check(
+      !missing.length || input.noMaterials === true,
+      'Periksa bahan yang belum dicatat sebelum menyerahkan pesanan.',
+      'materials'
+    )
   }
   const paid = t.payments(input, d.total - d.advance, 1, true)
   const left = d.total - d.advance - paid
@@ -110,26 +147,38 @@ export function deliver(t, input, direct = null) {
   d.deliveryDate = t.date
   d.deliveryNo = t.no
   t.effect('sales', d.total)
-  t.effect('cogs', sum(d.lines, l => l.cogs))
+  t.effect(
+    'cogs',
+    sum(d.lines, l => l.cogs)
+  )
 }
 
 export function cancelOrder(t, input) {
   const d = openJob(t)
   check(t.reason, 'Tuliskan alasan pembatalan.', 'reason')
-  check(!d.vendors.some(v => !['received', 'cancelled'].includes(v.stage)), 'Selesaikan pekerjaan vendor yang terbuka.')
+  check(
+    !d.vendors.some(v => !['received', 'cancelled'].includes(v.stage)),
+    'Selesaikan pekerjaan vendor yang terbuka.'
+  )
   t.post('2103', d.advance)
   refund(t, 'toBuyer', d.advance, input)
   t.post('1303', -d.wip)
   t.post('6109', d.wip, t.reason)
   d.cancelCost = d.wip
   d.advance = d.wip = 0
-  d.lines.forEach(l => { l.wip = 0 })
+  d.lines.forEach(l => {
+    l.wip = 0
+  })
   d.stage = 'cancelled'
 }
 
 export function saleReturn(t, input) {
   const d = t.load(input.docId, ['sale', 'order'])
-  check(t.reason && d.stage === 'delivered', 'Pilih penjualan yang diserahkan dan isi alasan retur.', 'reason')
+  check(
+    t.reason && d.stage === 'delivered',
+    'Pilih penjualan yang diserahkan dan isi alasan retur.',
+    'reason'
+  )
   const l = d.lines[input.index]
   check(Number.isInteger(input.index) && l, 'Pilih baris yang diretur.')
   const q = quantity(input.qty)

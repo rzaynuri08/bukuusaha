@@ -1,8 +1,27 @@
-import { Q, check, choice, money, quantity, price, share, sum, safe, allocate, rows, str, units } from './numbers.mjs'
+import {
+  Q,
+  check,
+  choice,
+  money,
+  quantity,
+  price,
+  share,
+  sum,
+  safe,
+  allocate,
+  rows,
+  str,
+  units
+} from './numbers.mjs'
 
 export const kinds = {
-  goods: 'Barang jadi', print: 'Hasil produksi', service: 'Jasa desain', vendor: 'Maklon',
-  material: 'Bahan terukur', ink: 'Tinta', supply: 'Bahan tanpa stok'
+  goods: 'Barang jadi',
+  print: 'Hasil produksi',
+  service: 'Jasa desain',
+  vendor: 'Maklon',
+  material: 'Bahan terukur',
+  ink: 'Tinta',
+  supply: 'Bahan tanpa stok'
 }
 export const stockTypes = ['goods', 'material']
 export const sellTypes = ['goods', 'print', 'service', 'vendor']
@@ -10,35 +29,57 @@ export const buyTypes = ['goods', 'material', 'ink', 'supply']
 export const methods = { unit: 'Per satuan', m: 'Panjang (m)', m2: 'Luas (m²)', manual: 'Manual' }
 
 export function itemData(i) {
-  return { ...i, min: units(i.min), factor: units(i.factor), step: units(i.step), minSize: units(i.minSize),
-    parts: i.parts.map(p => ({ ...p, qty: units(p.q) })) }
+  return {
+    ...i,
+    min: units(i.min),
+    factor: units(i.factor),
+    step: units(i.step),
+    minSize: units(i.minSize),
+    parts: i.parts.map(p => ({ ...p, qty: units(p.q) }))
+  }
 }
 
 export function product(input, previous, get) {
   const kind = choice(input.kind, Object.keys(kinds), 'Jenis')
   const tracked = stockTypes.includes(kind)
   const unit = str(input.unit, 'Satuan', true, 32)
-  const method = sellTypes.includes(kind) ? choice(input.method || 'unit', Object.keys(methods), 'Harga') : 'unit'
-  const parts = ['print', 'vendor'].includes(kind) ? rows(input.parts || [], 0, 80).map(p => {
-    const source = get(p.itemId)
-    check(source?.kind === 'material' && source.active, 'Komposisi hanya menggunakan bahan terukur aktif.')
-    return { itemId: source.id, q: quantity(p.qty), bySize: p.bySize === true }
-  }) : []
-  check(new Set(parts.map(x => x.itemId)).size === parts.length, 'Bahan yang sama cukup satu kali dalam komposisi.')
+  const method = sellTypes.includes(kind)
+    ? choice(input.method || 'unit', Object.keys(methods), 'Harga')
+    : 'unit'
+  const parts = ['print', 'vendor'].includes(kind)
+    ? rows(input.parts || [], 0, 80).map(p => {
+        const source = get(p.itemId)
+        check(
+          source?.kind === 'material' && source.active,
+          'Komposisi hanya menggunakan bahan terukur aktif.'
+        )
+        return { itemId: source.id, q: quantity(p.qty), bySize: p.bySize === true }
+      })
+    : []
+  check(
+    new Set(parts.map(x => x.itemId)).size === parts.length,
+    'Bahan yang sama cukup satu kali dalam komposisi.'
+  )
   return {
     code: str(input.code, 'Kode', true, 64).toUpperCase(),
     name: str(input.name, 'Nama', true, 150),
-    barcode: str(input.barcode, 'Barcode', false, 100), kind, unit, method,
+    barcode: str(input.barcode, 'Barcode', false, 100),
+    kind,
+    unit,
+    method,
     category: str(input.category, 'Kategori', false, 100),
     note: str(input.note, 'Deskripsi', false, 1500),
-    rate: money(input.rate, 'rate'), cost: money(input.cost, 'cost'),
+    rate: money(input.rate, 'rate'),
+    cost: money(input.cost, 'cost'),
     min: tracked ? quantity(input.min, 'min', true) : 0,
     pack: tracked ? str(input.pack, 'Nama kemasan', false, 40) : '',
     factor: tracked ? quantity(input.factor || 1, 'factor') : Q,
     ink: kind === 'print' && input.ink != null && input.ink !== '' ? money(input.ink, 'ink') : null,
-    step: quantity(input.step, 'step', true), minSize: quantity(input.minSize, 'minSize', true),
-    minPrice: money(input.minPrice, 'minPrice'), parts,
-    active: input.active === undefined ? previous?.active ?? true : input.active === true
+    step: quantity(input.step, 'step', true),
+    minSize: quantity(input.minSize, 'minSize', true),
+    minPrice: money(input.minPrice, 'minPrice'),
+    parts,
+    active: input.active === undefined ? (previous?.active ?? true) : input.active === true
   }
 }
 
@@ -63,9 +104,7 @@ export function measure(line, item, q, field = '') {
   const width = area ? quantity(line.width, field + 'width') : 0
   const lengthBill = roundUp(length, item.step)
   const widthBill = roundUp(width, item.step)
-  const size = (l, w) => area
-    ? safe((BigInt(l) * BigInt(w) + 50000000n) / 100000000n)
-    : share(l, 1, 100)
+  const size = (l, w) => (area ? safe((BigInt(l) * BigInt(w) + 50000000n) / 100000000n) : share(l, 1, 100))
   const per = Math.max(size(lengthBill, widthBill), item.minSize || 0)
   const billed = price(per, q)
   check(billed > 0, 'Ukuran terlalu kecil untuk satuan penagihan.', field + 'length')
@@ -76,8 +115,11 @@ export function quote(data, get, purchase = false) {
   const lines = rows(data.lines, 1).map((row, i) => {
     const f = 'lines.' + i + '.'
     const item = get(row.itemId)
-    check(item?.active && (purchase ? buyTypes : sellTypes).includes(item.kind),
-      'Item di baris ' + (i + 1) + ' tidak tersedia.', f + 'itemId')
+    check(
+      item?.active && (purchase ? buyTypes : sellTypes).includes(item.kind),
+      'Item di baris ' + (i + 1) + ' tidak tersedia.',
+      f + 'itemId'
+    )
     const q = quantity(row.qty, f + 'qty')
     const rate = money(row.rate ?? (purchase ? item.cost : item.rate), f + 'rate')
     const dim = purchase ? { billed: q, actual: q } : measure(row, item, q, f)
@@ -93,18 +135,38 @@ export function quote(data, get, purchase = false) {
         factor = price(factor, quantity(row.rollWidth, f + 'rollWidth'))
       }
     }
-    const baseQ = purchase ? price(q, factor) : (item.kind === 'goods' ? dim.actual : q)
+    const baseQ = purchase ? price(q, factor) : item.kind === 'goods' ? dim.actual : q
     check(baseQ > 0, 'Jumlah dalam satuan dasar terlalu kecil.', f + 'qty')
-    const materials = purchase ? [] : item.parts.map(p => ({
-      itemId: p.itemId, q: price(p.q, p.bySize ? dim.actual : q)
-    }))
+    const materials = purchase
+      ? []
+      : item.parts.map(p => ({
+          itemId: p.itemId,
+          q: price(p.q, p.bySize ? dim.actual : q)
+        }))
     return {
-      itemId: item.id, name: item.name, code: item.code, kind: item.kind, category: item.category, unit: item.unit,
-      method: item.method, q, rate, ...dim, extra, gross, cut, baseQ, factor, materials,
+      itemId: item.id,
+      name: item.name,
+      code: item.code,
+      kind: item.kind,
+      category: item.category,
+      unit: item.unit,
+      method: item.method,
+      q,
+      rate,
+      ...dim,
+      extra,
+      gross,
+      cut,
+      baseQ,
+      factor,
+      materials,
       pack: purchase && row.pack === true ? item.pack || 'kemasan' : '',
       inkEstimate: !purchase && item.ink != null ? price(item.ink, q) : null,
-      customRate: rate !== (purchase ? item.cost : item.rate), note: str(row.note, 'Spesifikasi'),
-      receivedQ: 0, returnedQ: 0, cogs: 0
+      customRate: rate !== (purchase ? item.cost : item.rate),
+      note: str(row.note, 'Spesifikasi'),
+      receivedQ: 0,
+      returnedQ: 0,
+      cogs: 0
     }
   })
   const gross = sum(lines, l => l.gross)
@@ -123,7 +185,16 @@ export function quote(data, get, purchase = false) {
     l.net = safe(net[i] + adds[i])
   })
   const total = sum(lines, l => l.net)
-  return { lines, gross, cut: safe(docDiscount + gross - sum(weights)), surcharge, freight, service, expense, total }
+  return {
+    lines,
+    gross,
+    cut: safe(docDiscount + gross - sum(weights)),
+    surcharge,
+    freight,
+    service,
+    expense,
+    total
+  }
 }
 
 export function requiredMaterials(lines) {
@@ -133,19 +204,22 @@ export function requiredMaterials(lines) {
 export function simulate(lines, stock) {
   const needs = new Map()
   const belowCost = []
-  let ink = 0, known = 0, unpricedInk = false, incomplete = false
-  for (const [index,line] of lines.entries()) {
+  let ink = 0,
+    known = 0,
+    unpricedInk = false,
+    incomplete = false
+  for (const [index, line] of lines.entries()) {
     if (line.kind === 'print' && line.inkEstimate == null) unpricedInk = true
     if (line.inkEstimate) ink = safe(ink + line.inkEstimate)
     if (['print', 'vendor'].includes(line.kind) && !line.materials.length) incomplete = true
     const parts = line.kind === 'goods' ? [{ itemId: line.itemId, q: line.baseQ }] : line.materials
-    let lineCost=0
+    let lineCost = 0
     for (const p of parts) {
       needs.set(p.itemId, safe((needs.get(p.itemId) || 0) + p.q))
-      const balance=stock(p.itemId)
-      if (balance?.qty) lineCost=safe(lineCost+share(balance.value,p.q,balance.qty))
+      const balance = stock(p.itemId)
+      if (balance?.qty) lineCost = safe(lineCost + share(balance.value, p.q, balance.qty))
     }
-    if (lineCost>line.net) belowCost.push(index)
+    if (lineCost > line.net) belowCost.push(index)
   }
   const usage = Array.from(needs, ([id, q]) => {
     const balance = stock(id)
@@ -153,5 +227,13 @@ export function simulate(lines, stock) {
     known = safe(known + cost)
     return { itemId: id, q, cost, shortage: Math.max(0, q - (balance?.qty || 0)) }
   })
-  return { usage, known, ink, unpricedInk, incomplete, belowCost, margin: sum(lines, x => x.net) - known - ink }
+  return {
+    usage,
+    known,
+    ink,
+    unpricedInk,
+    incomplete,
+    belowCost,
+    margin: sum(lines, x => x.net) - known - ink
+  }
 }

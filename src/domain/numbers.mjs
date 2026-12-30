@@ -34,7 +34,10 @@ export function money(value, field = 'amount', positive = false) {
 }
 
 export function quantity(value, field = 'qty', allowZero = false) {
-  const s = String(value ?? '').trim().replace(',', '.') || '0'
+  const s =
+    String(value ?? '')
+      .trim()
+      .replace(',', '.') || '0'
   check(/^\d{1,12}(?:\.\d{1,4})?$/.test(s), 'Gunakan angka positif dengan maksimal 4 angka desimal.', field)
   const [whole, fraction = ''] = s.split('.')
   const q = safe(BigInt(whole) * 10000n + BigInt(fraction.padEnd(4, '0')))
@@ -43,8 +46,16 @@ export function quantity(value, field = 'qty', allowZero = false) {
 }
 
 export function units(q) {
-  return (q < 0 ? '-' : '') + Math.trunc(Math.abs(q) / Q) +
-    (q % Q ? ',' + String(Math.abs(q) % Q).padStart(4, '0').replace(/0+$/, '') : '')
+  return (
+    (q < 0 ? '-' : '') +
+    Math.trunc(Math.abs(q) / Q) +
+    (q % Q
+      ? ',' +
+        String(Math.abs(q) % Q)
+          .padStart(4, '0')
+          .replace(/0+$/, '')
+      : '')
+  )
 }
 
 export function price(amount, q) {
@@ -53,8 +64,7 @@ export function price(amount, q) {
 
 // Allocate cumulative shares so the last receipt consumes any rounding residue.
 export function portion(total, previousQ, addQ, allQ) {
-  check(previousQ >= 0 && addQ >= 0 && previousQ + addQ <= allQ,
-    'Jumlah melebihi sisa yang tersedia.', 'qty')
+  check(previousQ >= 0 && addQ >= 0 && previousQ + addQ <= allQ, 'Jumlah melebihi sisa yang tersedia.', 'qty')
   return share(total, safe(previousQ + addQ), allQ) - share(total, previousQ, allQ)
 }
 
@@ -75,8 +85,11 @@ export function str(v, label = 'Keterangan', required = false, max = 500) {
   check(v == null || typeof v === 'string', label + ' harus berupa teks.')
   const s = String(v ?? '').trim()
   check(!required || s, label + ' wajib diisi.', label)
-  check(s.length <= max && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(s),
-    label + ' terlalu panjang atau berisi karakter tidak valid.', label)
+  check(
+    s.length <= max && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(s),
+    label + ' terlalu panjang atau berisi karakter tidak valid.',
+    label
+  )
   return s
 }
 
@@ -86,19 +99,32 @@ export function choice(v, values, label = 'Pilihan') {
 }
 
 export function rows(value, min = 0, max = 500) {
-  check(Array.isArray(value) && value.length >= min && value.length <= max &&
-    value.every(x => x && typeof x === 'object' && !Array.isArray(x)),
-  'Periksa rincian, diperlukan ' + min + ' sampai ' + max + ' baris.')
+  check(
+    Array.isArray(value) &&
+      value.length >= min &&
+      value.length <= max &&
+      value.every(x => x && typeof x === 'object' && !Array.isArray(x)),
+    'Periksa rincian, diperlukan ' + min + ' sampai ' + max + ' baris.'
+  )
   return value
 }
 
 export function day(value, label = 'Tanggal') {
-  check(typeof value === 'string' && /^(19|20|21)\d{2}-\d{2}-\d{2}$/.test(value) &&
-    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value,
-    label + ' tidak valid.', label)
+  check(
+    typeof value === 'string' &&
+      /^(19|20|21)\d{2}-\d{2}-\d{2}$/.test(value) &&
+      Number.isFinite(Date.parse(value)) &&
+      new Date(value).toISOString().slice(0, 10) === value,
+    label + ' tidak valid.',
+    label
+  )
   return value
 }
 
 export function today(t = new Date()) {
-  return [t.getFullYear(), String(t.getMonth() + 1).padStart(2, '0'), String(t.getDate()).padStart(2, '0')].join('-')
+  return [
+    t.getFullYear(),
+    String(t.getMonth() + 1).padStart(2, '0'),
+    String(t.getDate()).padStart(2, '0')
+  ].join('-')
 }
