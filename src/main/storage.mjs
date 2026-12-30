@@ -205,7 +205,7 @@ export class Storage {
   }
 
   // Only pull full document snapshots for the active slice of the list.
-  documents({ type, stage, open = false, query, from, until, offset = 0, limit = 100 }) {
+  documents({ type, stage, filter, open = false, query, from, until, offset = 0, limit = 100 }) {
     const cond = [], args = []
     if (type) {
       const types = Array.isArray(type) ? type : [type]
@@ -213,6 +213,9 @@ export class Storage {
       args.push(...types)
     }
     if (stage) { cond.push('stage=?'); args.push(stage) }
+    if (filter === 'active') cond.push("stage IN ('processing','design','approval','revision','approved','print','finishing')")
+    if (filter === 'unpaid') cond.push("stage NOT IN ('reversed','cancelled') AND json_extract(data,'$.paid') < json_extract(data,'$.total') - coalesce(json_extract(data,'$.cancelled'),0) - json_extract(data,'$.returns')")
+    if (filter === 'pending') cond.push("stage IN ('ordered','shipping','partial')")
     if (open) cond.push("stage NOT IN ('reversed','cancelled','delivered','received','closed')")
     if (from) { cond.push('date>=?'); args.push(from) }
     if (until) { cond.push('date<=?'); args.push(until) }
