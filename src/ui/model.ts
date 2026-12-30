@@ -95,6 +95,7 @@ export interface Bridge {
 declare global {interface Window {buku:Bridge}}
 export interface Overlay {kind:string;id?:string;mode?:Mode;action?:Action;data?:Bag;doc?:Doc;bill?:Bill;title?:string}
 export interface AppContext {
+  initialQuery?:<K extends keyof Read>(key:K,params:Bag)=>Read[K]
   state:State; page:Page; tick:number; busy:boolean; params:Bag; heading:string
   go:(page:Page,params?:Bag)=>void; open:(overlay:Overlay)=>void; close:()=>void; back:()=>void
   next:(overlay:Overlay)=>void; detail:(id:string)=>void

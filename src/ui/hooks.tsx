@@ -15,8 +15,10 @@ export async function unwrap<T>(job:Reply<T>) {
 }
 export const read=<K extends keyof Read>(key:K,input?:Bag)=>unwrap(window.buku.read(key,input))
 export function useData<K extends keyof Read>(key:K,input:Bag={},enabled=true) {
-  const {tick}=useBook()
-  const [result,set]=useState<{data?:Read[K];error?:string;loading:boolean}>({loading:true})
+  const {tick,initialQuery}=useBook()
+  const [result,set]=useState<{data?:Read[K];error?:string;loading:boolean}>(()=>({
+    loading:enabled&&!initialQuery,data:enabled?initialQuery?.(key,input):undefined
+  }))
   const json=JSON.stringify(input)
   useEffect(()=>{
     let alive=true
