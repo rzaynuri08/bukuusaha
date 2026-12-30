@@ -232,4 +232,9 @@ export class Storage {
       table + ' WHERE date<=? GROUP BY ' + key + ') ORDER BY rowid DESC'
     return this.stmt(sql).all(until).map(row => JSON.parse(row.data))
   }
+
+  orderSnapshots(until) {
+    const sql = "SELECT data FROM events WHERE rowid IN (SELECT max(e.rowid) FROM docs d JOIN events e ON d.id=e.docId WHERE d.type='order' AND e.date<=? GROUP BY e.docId)"
+    return this.stmt(sql).all(until).map(row => JSON.parse(row.data).after).filter(d => d.stage !== 'reversed')
+  }
 }
