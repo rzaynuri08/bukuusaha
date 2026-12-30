@@ -8,7 +8,7 @@ import {
   readSync,
   closeSync
 } from 'node:fs'
-import { join, basename } from 'node:path'
+import { join, basename, sep } from 'node:path'
 import { createHash } from 'node:crypto'
 import { strict as assert } from 'node:assert'
 import { spawnSync } from 'node:child_process'
@@ -22,7 +22,7 @@ const asar = join(root, 'resources', 'app.asar')
 const app = join(root, win ? 'BukuUsaha.exe' : 'bukuusaha')
 const appVersion = JSON.parse(readFileSync('package.json', 'utf8')).version
 const files = listPackage(asar).map(x => x.replaceAll('\\', '/').replace(/^\//, ''))
-const get = p => extractFile(asar, p)
+const get = p => extractFile(asar, p.replaceAll('/', sep))
 const pkg = JSON.parse(get('package.json').toString())
 assert.equal(pkg.version, appVersion)
 assert.equal(pkg.main, 'src/main/index.mjs')
