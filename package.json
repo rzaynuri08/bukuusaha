@@ -19,14 +19,18 @@
     "test:domain": "node --test --test-isolation=none tests/domain.test.mjs",
     "test:e2e": "npm run build && playwright test",
     "bench": "node scripts/bench.mjs",
-    "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never",
-    "dist:linux": "npm run build && electron-builder --linux dir --x64 --publish never"
+    "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never && node scripts/check-package.mjs win",
+    "dist:linux": "npm run build && electron-builder --linux dir --x64 --publish never --config.electronDist=node_modules/electron/dist && node scripts/check-package.mjs linux",
+    "verify": "npm run build && npm test",
+    "check:linux": "node scripts/check-package.mjs linux",
+    "check:win": "node scripts/check-package.mjs win"
   },
   "dependencies": {
     "exceljs": "^4.4.0",
     "fflate": "^0.8.2"
   },
   "devDependencies": {
+    "@electron/asar": "^3.4.1",
     "@fontsource-variable/plus-jakarta-sans": "^5.2.0",
     "@playwright/test": "^1.57.0",
     "@types/node": "^24.0.0",
@@ -52,7 +56,8 @@
       "src/main/**/*",
       "assets/icon.png",
       "package.json",
-      "!**/*.{md,map,ts}"
+      "!**/*.{md,map,ts}",
+      "assets/NOTICE.txt"
     ],
     "directories": {
       "output": "release"
