@@ -118,21 +118,23 @@ export function FinanceForm({overlay}:{overlay:Overlay}){
   const {problem,handle,invalid,clear}=useProblem()
   const [action,setAction]=useState<Action>(overlay.action||'expense')
   const bill=overlay.bill
+  const prior=overlay.doc
   const active=state.accounts.filter(a=>a.active&&a.cash)
   const account=active.find(a=>a.id===overlay.data?.account)?.id||active[0]?.id||''
-  const [v,set]=useState<Record<string,string>>({date:today(),account,to:active.find(a=>a.id!==account)?.id||'',
-    amount:bill?String(bill.left):'',interest:'',fee:'',note:'',reference:'',party:'',phone:'',due:addDays(7),type:'ar',
-    category:action==='income'?'4201':'6102',counter:'4201'})
+  const [v,set]=useState<Record<string,string>>({date:today(),account,to:active.find(a=>a.id!==account&&a.id===prior?.to)?.id||active.find(a=>a.id!==account)?.id||'',
+    amount:bill?String(bill.left):prior?String(prior.total):'',interest:'',fee:String(prior?.fee||''),note:prior?.note||'',
+    reference:prior?.reference||'',party:prior?.party||'',phone:prior?.phone||'',due:prior?.due||addDays(7),type:prior?.billType||'ar',
+    category:prior?.categoryId||(action==='income'?'4201':'6102'),counter:prior?.counter||'4201'})
   const update=(k:string,s:string)=>{set(prev=>({...prev,[k]:s}));clear()}
   const manual=action==='manualBill',pay=action==='pay'
   const field=(key:string,label:string,type='text',placeholder='')=>
     <Input type={type} label={label} name={key} placeholder={placeholder} value={v[key]} error={invalid(key)} onValue={s=>update(key,s)}/>
   const amount=(key:string,label:string)=><Amount name={key} label={label} value={v[key]} error={invalid(key)} onValue={s=>update(key,s)}/>
   const title=bill?(incoming(bill.type)?'Terima pembayaran':'Bayar tagihan'):manual?'Tagihan manual':'Transaksi kas'
-  return <DialogBox title={title} footer={<FormButtons text={pay?'Simpan pembayaran':'Konfirmasi'}/>}>
-    <form id="edit" className="stack" noValidate onSubmit={e=>{e.preventDefault();void transact(action,{...v,billId:bill?.id},{detail:true}).catch(handle)}}>
+  return <DialogBox title={title} sub={prior?'Pengganti '+prior.no:undefined} footer={<FormButtons text={pay?'Simpan pembayaran':'Konfirmasi'}/>}>
+    <form id="edit" className="stack" noValidate onSubmit={e=>{e.preventDefault();void transact(action,{...v,billId:bill?.id,replaces:overlay.data?.replaces},{detail:true}).catch(handle)}}>
       {bill&&<div className="amount-banner"><div><b>{bill.party}</b><small>{bill.origin} · {shortDate(bill.due)}</small></div><strong>{rp(bill.left)}</strong></div>}
-      {!pay&&!manual&&<Select label="Jenis transaksi" value={action} onValue={s=>{setAction(s as Action);update('category',s==='expense'?'6102':'4201')}}>
+      {!pay&&!manual&&!prior&&<Select label="Jenis transaksi" value={action} onValue={s=>{setAction(s as Action);update('category',s==='expense'?'6102':'4201')}}>
         {Object.entries(financeTypes).map(([k,t])=><option value={k} key={k}>{t}</option>)}</Select>}
       {manual&&<><Notice>Gunakan hanya untuk tagihan yang belum dibuat oleh transaksi lain.</Notice>
         <Select label="Jenis tagihan" value={v.type} onValue={s=>{update('type',s);update('counter',s==='ar'?'4201':s==='ap'?'6199':account)}}>

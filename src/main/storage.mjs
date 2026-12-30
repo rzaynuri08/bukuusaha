@@ -227,7 +227,8 @@ export class Storage {
     return this.stmt(`SELECT date,
       sum(CASE WHEN account LIKE '41%' THEN credit-debit ELSE 0 END) AS sales,
       sum(CASE WHEN substr(account,1,1) IN ('4','5','6') THEN credit-debit ELSE 0 END) AS profit,
-      sum(CASE WHEN cash=1 AND kind<>'opening' THEN debit-credit ELSE 0 END) AS cash
+      sum(CASE WHEN cash=1 AND kind<>'opening' AND
+        (kind<>'reverse' OR json_extract(data,'$.reverses') IS NOT 'opening') THEN debit-credit ELSE 0 END) AS cash
       FROM ledger WHERE date BETWEEN ? AND ? GROUP BY date ORDER BY date`).all(from, until)
   }
 

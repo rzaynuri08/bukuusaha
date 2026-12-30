@@ -19,7 +19,7 @@ export interface Item {
 export interface Account {id:string;name:string;active:boolean;cash:string;balance:number;change:number}
 export interface Category {id:string;name:string;type:'expense'|'income';account:string}
 export interface Stock {id:string;code:string;name:string;unit:string;active:boolean;qty:number;value:number;avg:number;low:boolean;min:number;category:string}
-export interface Draft {id:string;date:string;type:Mode|'count';payload:Bag;lines:CountLine[]}
+export interface Draft {id:string;date:string;type:Mode|'count';payload:Bag;lines:CountLine[];replaces?:string}
 export interface CountLine {itemId:string;system:number;physical:string;value:string;reason:string}
 export interface BackupLog {id:string;kind:string;at:string;date:string;ok:boolean;path:string;message:string}
 export interface State {
@@ -41,7 +41,9 @@ export interface Doc {
   id:string;type:Action;date:string;no:string;stage:string;note:string;party:string;phone:string;reference:string;version:number
   due:string;deadline:string;lastDate:string;lastEvent:string;title:string;brief:string;designType:string;revisionLimit:number
   total:number;paid:number;returns:number;cut:number;gross:number;surcharge:number;expense:number;change:number;advance:number;applied:number
-  refundTotal?:number;refunded?:number
+  refundTotal?:number;refunded?:number;replacesId?:string
+  account?:string;from?:string;to?:string;categoryId?:string;billType?:string;counter?:string;fee?:number
+  itemId?:string;qty?:number;direction?:string
   lines:Line[];wip:number;cancelCost:number;category:string;reason:string;replaces:string;deliveryDate:string;cancelled:number
   received:number;receivedNet:number;source:string;store:string;tracking:string;invoice:string;service:number;freight:number
   parts:{id:string;index:number;itemId:string;name:string;unit:string;q:number;amount:number;wasteQ:number}[]

@@ -143,6 +143,14 @@ function DetailBody({data}:{data:Detail}){
   const net=d.total-d.returns-(d.cancelled||0)
   const cost=d.lines.reduce((v,l)=>v+l.cogs-(l.returnCost||0),0)
   const repeat=(replace=false)=>next({kind:'editor',mode:d.type as Mode,data:existingData(d,state.items,replace)})
+  function replace(){
+    if(trade)return repeat(true)
+    if(d.type==='opening')return next({kind:'opening'})
+    if(d.type==='adjust'||d.type==='waste')return next({kind:'action',action:d.type,id:d.itemId,
+      data:{replaces:d.id,previousNo:d.no}})
+    if(d.type==='count')return next({kind:'count',data:{replaces:d.id,previousNo:d.no}})
+    next({kind:'finance',action:d.type,doc:d,data:{replaces:d.id,account:d.from||d.account}})
+  }
   return <DialogBox title={d.no} sub={titleFor(labels,d.type)+' · '+shortDate(d.date)} wide
     footer={<>
       {latest&&<Button kind="quiet" icon={RotateCcw} onClick={()=>action('reverse',{eventId:latest.id,original:latest.no,kind:latest.kind})}>Balik transaksi</Button>}
@@ -150,7 +158,7 @@ function DetailBody({data}:{data:Detail}){
       <Outputs options={{docId:d.id}}/>
       {active&&<Button kind="primary" icon={CheckCheck} onClick={()=>action('deliver')}>Serahkan</Button>}
       {pending&&<Button kind="primary" icon={PackageCheck} onClick={()=>action('receipt')}>Terima barang</Button>}
-      {trade&&d.stage==='reversed'&&!data.replacement&&<Button kind="primary" icon={Plus} onClick={()=>repeat(true)}>Buat pengganti</Button>}
+      {d.stage==='reversed'&&!data.replacement&&<Button kind="primary" icon={Plus} onClick={replace}>Buat pengganti</Button>}
       {sale&&done&&<Button kind="primary" icon={Plus} onClick={()=>next({kind:'editor',mode:'sale'})}>Penjualan baru</Button>}
     </>}>
     <div className="stack">
@@ -162,7 +170,7 @@ function DetailBody({data}:{data:Detail}){
           {trade&&<small>Terbayar {rp(allocatedPayment(d))} · Sisa {rp(outstanding(d))}</small>}</div>
       </div>
       {d.change>0&&<div className="amount-banner"><b>Kembalian</b><strong>{rp(d.change)}</strong></div>}
-      {d.replaces&&<Notice>Pengganti {d.replaces}.</Notice>}
+      {d.replaces&&<Notice>Pengganti <LinkDoc id={d.replacesId}>{d.replaces}</LinkDoc></Notice>}
       {data.replacement&&<Button kind="plain" onClick={()=>detail(data.replacement)}>Buka pengganti <ArrowRight size={14}/></Button>}
       <Tabs value={tab} set={choose} list={{info:'Rincian',...(order?{work:'Pekerjaan'}:{}),history:'Riwayat',journal:'Jurnal & stok',files:'Lampiran ('+data.files.length+')'}}/>
       {tab==='info'&&<>
@@ -285,7 +293,7 @@ export function JobAction({overlay}:{overlay:Overlay}){
   const stockChoices=action==='adjust'?state.stocks.filter(s=>s.active):materials
   const vendor=d?.vendors.find(v=>v.id===overlay.data?.vendorId)
   const [v,set]=useState<Record<string,string>>({
-    date:today(),due:addDays(7),account:firstAccount,party:['vendor','cost'].includes(action)?'':d?.party||'',phone:['vendor','cost'].includes(action)?'':d?.phone||'',
+    date:action==='reverse'&&d?.type==='opening'&&overlay.data?.kind==='opening'?d.date:today(),due:addDays(7),account:firstAccount,party:['vendor','cost'].includes(action)?'':d?.party||'',phone:['vendor','cost'].includes(action)?'':d?.phone||'',
     note:'',reason:'',stage:action==='vendorStage'?'received':d?.stage==='new'?'processing':'ready',index:String(index0),
     amount:'',reference:'',costType:'Desain',qty:'1',value:'',paid:action==='deliver'&&d?String(outstanding(d)):'',
     itemId:overlay.id||stockChoices[0]?.id||'',direction:'in',refund:'',partId:'',freight:'',deadline:''
@@ -338,7 +346,7 @@ export function JobAction({overlay}:{overlay:Overlay}){
       void transact(action,payload,{id,detail:true}).catch(handle)
     }catch(e){handle(e)}
   }
-  return <DialogBox title={titleFor(labels,action)} sub={d?.no} wide={action==='consume'||action==='receipt'} back={!!d}
+  return <DialogBox title={titleFor(labels,action)} sub={overlay.data?.previousNo?'Pengganti '+String(overlay.data.previousNo):d?.no} wide={action==='consume'||action==='receipt'} back={!!d}
     footer={<FormButtons text={action==='reverse'?'Konfirmasi pembalikan':cancel?'Batalkan pesanan':'Konfirmasi'}
       danger={action==='reverse'||cancel} onCancel={d?back:close}/>}>
     <form id="edit" noValidate className="stack" onSubmit={e=>{e.preventDefault();submit()}}>

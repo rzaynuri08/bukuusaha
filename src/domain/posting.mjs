@@ -198,7 +198,8 @@ export class Posting {
       bills: [...this.bills.values()], voids: this.voids || '', reversedBy: '' }
     db.put('events', ev)
     for (const row of this.journal) db.put('ledger', {
-      ...row, id: this.uuid(), eventId: id, docId: doc.id, date, no, journalNo, kind, label: labels[kind]
+      ...row, id: this.uuid(), eventId: id, docId: doc.id, date, no, journalNo, kind, label: labels[kind],
+      reverses: details.originalKind
     })
     for (const row of this.moves) db.put('moves', row)
     for (const { after: b } of this.bills.values()) {

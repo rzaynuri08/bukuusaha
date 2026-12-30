@@ -170,7 +170,12 @@ function admin(db, action, data, profile, uid) {
           reason: str(row.reason) }
       })
       check(!old || old.lines.length === lines.length, 'Jumlah baris draf berubah.')
-      const after = { id: old?.id || uid(), type: 'count', date: today(), lines }
+      const replaces=old?.replaces || str(data.replaces,'Opname asal',false,80)
+      if(replaces){
+        const original=db.get('docs',replaces)
+        check(original?.type==='count' && original.stage==='reversed','Opname asal tidak tersedia untuk diganti.')
+      }
+      const after = { id: old?.id || uid(), type: 'count', date: today(), lines, replaces }
       db.put('drafts', after)
       return { target: after.id }
     }
@@ -201,14 +206,20 @@ export function submit(db, command, makeId = uuid, clock = () => new Date().toIS
         check(draft && draft.type === action, 'Draf sudah diproses atau tidak sesuai.')
       }
       actions[action](t, data)
-      if (data.replaces) {
-        const former = db.get('docs', data.replaces)
+      const replaces = action==='opening'?profile.previousOpening:action==='count'?db.get('drafts',data.draftId)?.replaces:data.replaces
+      if (replaces) {
+        const former = db.get('docs', replaces)
         check(!t.before && former?.stage === 'reversed' && former.type === action, 'Dokumen pengganti tidak sesuai.')
         const key = 'replace:' + former.id
         const old = db.get('settings', key)
         check(!old || db.get('docs', old.docId)?.stage === 'reversed', 'Pengganti aktif sudah ada.')
         t.doc.replaces = former.no
+        t.doc.replacesId = former.id
         db.put('settings', { id: key, docId: t.doc.id })
+        if (action==='opening') {
+          profile.previousOpening=''
+          db.put('settings',profile)
+        }
       }
       result = t.finish()
       if (data.draftId) db.drop('drafts', data.draftId)

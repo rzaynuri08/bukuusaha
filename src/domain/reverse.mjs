@@ -9,6 +9,8 @@ export function reverse(t, input) {
   check(original && original.kind !== 'reverse' && !original.reversedBy, 'Transaksi tidak dapat dibalik lagi.')
   check(t.reason, 'Tuliskan alasan pembalikan.', 'reason')
   assertPeriod(t.profile, original.date)
+  if (original.kind === 'opening') check(t.date===original.date,
+    'Tanggal pembalikan saldo awal harus sama dengan tanggal pembukaan.','date')
   const current = t.load(original.docId)
   const latest = db.list('events', { docId: current.id }, { reverse: true })
     .find(e => !e.reversedBy && e.kind !== 'reverse')
@@ -45,9 +47,11 @@ export function reverse(t, input) {
   t.doc = original.before ? { ...original.before } : { ...current, stage: 'reversed', reversedBy: t.no }
   if (original.kind === 'opening') {
     t.profile.opening = ''
+    t.profile.previousOpening = current.id
     db.put('settings', t.profile)
   }
   t.voids = original.id
+  t.details.originalKind = original.kind
   t.details.original = original.no
   db.put('events', { ...original, reversedBy: t.id })
 }

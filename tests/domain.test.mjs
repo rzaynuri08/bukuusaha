@@ -394,3 +394,51 @@ test('Hasil penyimpanan memori dan SQLite sama, termasuk jumlah desimal',t=>{
   }
   assert.deepEqual({...a.stat()}, {...b.stat()})
 })
+
+test('Dokumen pengganti tertaut dua arah dan tetap tunggal untuk transaksi keuangan',t=>{
+  const {exec,doc,stat,db}=fixture(t)
+  const old=exec('expense',{account,category:'6102',amount:540000,reference:'Desember'})
+  exec('reverse',{eventId:old.id,reason:'Salah angka'})
+  const first=exec('expense',{account,category:'6102',amount:450000,replaces:old.docId})
+  assert.equal(doc(first).replacesId,old.docId)
+  assert.equal(doc(old).reference,'Desember')
+  assert.equal(db.get('settings','replace:'+old.docId).docId,first.docId)
+  assert.throws(()=>exec('expense',{account,category:'6102',amount:420000,replaces:old.docId}),/Pengganti aktif/)
+  assert.throws(()=>exec('income',{account,category:'4201',amount:350000,replaces:old.docId}),/tidak sesuai/)
+  assert.equal(stat().expenses,450000)
+  assert.equal(db.list('docs',{type:'expense'}).length,2)
+})
+
+test('Pembalikan dan pengganti saldo awal tetap berada pada tanggal awal', t=>{
+  const {exec,stat,doc,db}=fixture(t,{open:false})
+  const original=exec('opening',{cash:[cash]})
+  assert.throws(()=>exec('reverse',{eventId:original.id,reason:'Nilai awal keliru',date:due}),/tanggal pembukaan/)
+  exec('reverse',{eventId:original.id,reason:'Nilai awal keliru'})
+  assert.equal(stat().cashTotal,0)
+  const next=exec('opening',{cash:[{...cash,amount:750000}]})
+  assert.equal(doc(next).replacesId,original.docId)
+  assert.equal(db.get('settings','profile').opening,next.docId)
+  assert.equal(stat().cashTotal,750000)
+  assert.equal(stat().cashStart,750000)
+  assert.equal(stat().cashChange,0)
+  assert.equal(db.daily(date,date)[0].cash,0)
+  assert.equal(stat().equity,750000)
+})
+
+test('Opname pengganti tetap tertaut setelah draf dimuat ulang', t=>{
+  const {exec,buy,stock,doc,goods,db}=fixture(t)
+  buy(goods,100,1000)
+  const count=(physical,replaces)=>{
+    const lines=[{itemId:goods.id,physical,reason:'Selisih fisik'}]
+    const draftId=exec('countDraft',{lines,replaces}).target
+    exec('countDraft',{id:draftId,lines})
+    assert.equal(db.get('drafts',draftId).replaces,replaces||'')
+    return exec('count',{draftId,lines})
+  }
+  const first=count(90)
+  exec('reverse',{eventId:first.id,reason:'Salah hitung'})
+  const last=count(98,first.docId)
+  assert.equal(doc(last).replacesId,first.docId)
+  assert.equal(stock(goods).qty,98*Q)
+  assert.equal(stock(goods).value,98000)
+})

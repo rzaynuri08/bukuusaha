@@ -200,11 +200,11 @@ export function CountDialog({overlay}:{overlay:Overlay}){
     set(old=>old.map(r=>r.itemId===id?{...r,...delta}:r))
   }
   const dirty=lines.some(l=>current.get(l.itemId)?.qty!==l.system)
-  const save=(refresh=false)=>void transact('countDraft',{id:draft?.id,lines,refresh},{stay:refresh||!draft,message:refresh?'Jumlah sistem dimuat ulang. Periksa hasil fisik.':'Draf opname tersimpan.'}).then(r=>{
+  const save=(refresh=false)=>void transact('countDraft',{id:draft?.id,lines,refresh,replaces:overlay.data?.replaces},{stay:refresh||!draft,message:refresh?'Jumlah sistem dimuat ulang. Periksa hasil fisik.':'Draf opname tersimpan.'}).then(r=>{
     if(!draft||refresh)open({kind:'count',id:r.target})
     if(refresh)set(lines.map(l=>({...l,system:current.get(l.itemId)?.qty??l.system})))
   }).catch(handle)
-  return <DialogBox title={draft?'Hitung stok fisik':'Mulai stok opname'} sub="Draf tidak mengubah saldo. Selisih dicatat saat konfirmasi." wide
+  return <DialogBox title={draft?'Hitung stok fisik':'Mulai stok opname'} sub={draft?.replaces||overlay.data?.replaces?'Opname pengganti. Selisih dicatat saat konfirmasi.':'Draf tidak mengubah saldo. Selisih dicatat saat konfirmasi.'} wide
     footer={<FormButtons disabled={!lines.length} text={draft?'Konfirmasi opname':'Mulai menghitung'}
       extra={draft?<><Button kind="quiet" onClick={()=>void transact('dropDraft',{id:draft.id}).catch(handle)}>Hapus draf</Button><Button onClick={()=>save()} icon={Save}>Simpan draf</Button></>:null}/>}>
     <form id="edit" className="stack" onSubmit={e=>{e.preventDefault();if(!draft)save();else void transact('count',{date,draftId:draft.id,lines},{detail:true}).catch(handle)}}>

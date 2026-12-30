@@ -36,6 +36,7 @@ export function finance(t, input) {
   d.total = amount
   const action = t.kind
   Object.assign(d, identity(input))
+  d.reference = t.reference
   if (action === 'transfer') {
     const fee = money(input.fee, 'fee')
     check(input.account !== input.to, 'Pilih dua akun yang berbeda.', 'to')
@@ -55,7 +56,8 @@ export function finance(t, input) {
       t.db.put('settings', { id: 'ref:' + t.reference.toLowerCase(), docId: d.id })
     }
     d.counter = counter.id
-    d.reference = t.reference
+    d.due = input.due
+    d.billType = type
     t.openBill(type, amount, input)
     t.post(counter.id, incoming(type) ? -amount : amount, d.party)
   } else {
@@ -66,6 +68,7 @@ export function finance(t, input) {
       check(category && category.type === action, 'Pilih kategori yang sesuai.', 'category')
       account = category.account
       d.category = category.name
+      d.categoryId = category.id
     }
     d.account = input.account
     d.counter = account
@@ -113,5 +116,7 @@ export function adjustment(t, input) {
   t.post(add ? '4203' : '6109', -move.amount, t.reason)
   d.total = Math.abs(move.amount)
   d.itemId = item.id
+  d.direction=input.direction
+  d.qty=q
   d.reason = t.reason
 }

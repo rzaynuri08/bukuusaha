@@ -59,6 +59,7 @@ export function summary(db, from, until) {
   const period = totals(db, from, until)
   const all = totals(db, '1900-01-01', until)
   const opening = db.list('ledger', {cash:true,kind:'opening'}, {from,until})
+  opening.push(...db.list('ledger',{cash:true,kind:'reverse'},{from,until}).filter(l=>l.reverses==='opening'))
   const cash = db.list('accounts').filter(a => a.cash).map(a => ({
     ...a, balance: all[a.id] || 0,
     change: (period[a.id] || 0) - sum(opening.filter(l=>l.account===a.id),l=>l.debit-l.credit)
@@ -203,11 +204,11 @@ export function report(db, input) {
       layout(['Aktivitas', 'Masuk', 'Keluar', 'Neto'], [1,2,3])
       const cash = s.cash.filter(a => !input.account || input.account === a.id)
       const end = sum(cash, a => a.balance)
-      let start = end - sum(cash, a => a.change)
+      const start = end - sum(cash, a => a.change)
       const changes = new Map()
       for (const l of db.list('ledger', {cash:true}, { from, until })) {
         if (input.account && l.account !== input.account) continue
-        if (l.kind === 'opening') continue
+        if (l.kind === 'opening' || l.reverses==='opening') continue
         const r = changes.get(l.label) || [0,0]
         r[0] += l.debit
         r[1] += l.credit
