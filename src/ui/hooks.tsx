@@ -1,4 +1,4 @@
-import { createContext,useContext,useEffect,useRef,useState } from 'react'
+import { createContext,useContext,useEffect,useState } from 'react'
 import type { AppContext,Bag,Read,Reply } from './model'
 import { errorText } from './format'
 
@@ -37,7 +37,6 @@ export function useDelayed<T>(value:T,delay=140) {
 }
 export function useProblem() {
   const [problem,set]=useState({field:'',message:''})
-  const ref=useRef<HTMLElement|null>(null)
   function handle(error:unknown) {
     const obj=error as {field?:string}
     const field=obj?.field||''
@@ -45,8 +44,11 @@ export function useProblem() {
     requestAnimationFrame(()=>{
       const root=document.querySelector('dialog[open]') || document
       const target=field ? root.querySelector<HTMLElement>('[name="'+CSS.escape(field)+'"]') : null
-      if(target) target.focus()
-      else (ref.current||root.querySelector<HTMLElement>('[role="alert"]'))?.scrollIntoView({block:'nearest'})
+      if(target){
+        const details=target.closest('details')
+        if(details) details.open=true
+        target.focus()
+      }else root.querySelector<HTMLElement>('[role="alert"]')?.scrollIntoView({block:'nearest'})
     })
   }
   return {problem,handle,clear:()=>set({field:'',message:''}),invalid:(key:string)=>problem.field===key?problem.message:''}

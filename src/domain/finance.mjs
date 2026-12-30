@@ -51,6 +51,11 @@ export function finance(t, input) {
       type === 'ap' && (counter.id.startsWith('61') || counter.id === '1401'))),
     'Pilih akun lawan yang sesuai.', 'counter')
     if (t.reference) {
+      const no=t.reference.toUpperCase()
+      const document=t.db.list('docs',{no})[0]
+      const existing=t.db.list('bills',{no})[0]
+      check((!document||document.stage==='reversed')&&(!existing||existing.void),
+        'Referensi sudah terdaftar. Gunakan tagihan dari dokumen asal.','reference')
       const prior = t.db.get('settings', 'ref:' + t.reference.toLowerCase())
       check(!prior || t.db.get('docs', prior.docId)?.stage === 'reversed', 'Referensi tagihan ini sudah dipakai.', 'reference')
       t.db.put('settings', { id: 'ref:' + t.reference.toLowerCase(), docId: d.id })

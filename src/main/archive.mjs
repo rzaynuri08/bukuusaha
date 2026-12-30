@@ -38,11 +38,12 @@ function header(file) {
     const data = read(length,size-36-length)
     check(hash(data).equals(footer.subarray(4)), 'Checksum manifest tidak cocok.')
     const m = JSON.parse(data.toString('utf8'))
-    check(m.format === 1 && m.schema === SCHEMA && typeof m.appVersion === 'string' && m.appVersion.startsWith('0.'),
+    check(m.format === 1 && m.schema === SCHEMA && typeof m.appVersion === 'string' && /^0\.1\.\d+$/.test(m.appVersion),
       'Versi cadangan tidak didukung.')
     check(Array.isArray(m.entries) && m.entries.length > 0 && m.entries.length <= 100001 &&
       Array.isArray(m.omitted) && typeof m.company === 'string' && typeof m.created === 'string' &&
-      typeof m.compressed === 'boolean', 'Manifest tidak lengkap.')
+      typeof m.uid === 'string' && uuidPattern.test(m.uid) && Number.isFinite(Date.parse(m.created)) &&
+      ['manual','auto','safety'].includes(m.kind) && typeof m.compressed === 'boolean', 'Manifest tidak lengkap.')
     let p = MAGIC.length, total = 0
     const keys = new Set()
     for (const [i,e] of m.entries.entries()) {
@@ -59,7 +60,8 @@ function header(file) {
       check(total <= MAX_UNPACKED, 'Data cadangan melampaui batas ekstraksi.')
     }
     check(p === size-36-length, 'Panjang isi arsip tidak sesuai.')
-    check(m.omitted.length <= 100000 && m.omitted.every(o => uuidPattern.test(o.id) &&
+    check(m.omitted.length <= 100000 && new Set(m.omitted.map(o=>o.id)).size===m.omitted.length &&
+      m.omitted.every(o => typeof o.id==='string' && uuidPattern.test(o.id) &&
       typeof o.name === 'string' && ['excluded','missing'].includes(o.status)), 'Daftar lampiran tidak valid.')
     return m
   } finally { closeSync(fd) }
@@ -115,6 +117,8 @@ export async function unpack(file, parent) {
           if (!entry) {
             check(item.scope === 'job' && missing.delete(item.id), 'Lampiran wajib tidak disertakan.')
           } else {
+            check(entry.id===item.id && entry.scope===item.scope && entry.name===item.name,
+              'Informasi lampiran berbeda dari manifest.')
             found.delete(entry.key)
           }
           // Never trust an absolute link from another computer.

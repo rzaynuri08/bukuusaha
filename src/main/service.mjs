@@ -1,5 +1,5 @@
 import { existsSync, renameSync, mkdirSync, writeFileSync, readFileSync, rmSync, realpathSync, lstatSync } from 'node:fs'
-import { join, relative, isAbsolute } from 'node:path'
+import { join, relative, isAbsolute, dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { submit } from '../domain/book.mjs'
 import { check, str, day, today, choice, money } from '../domain/numbers.mjs'
@@ -84,7 +84,7 @@ export class Service {
     const p=this.preferences
     if (close ? !p.onClose : !p.automatic) return Promise.resolve()
     const last=this.db.list('backups',{kind:'auto',ok:true},{reverse:true,limit:1})[0]
-    if (!close && last?.date === today() && existsSync(last.path)) return Promise.resolve()
+    if (!close && last?.date === today() && dirname(last.path)===this.folder && existsSync(last.path)) return Promise.resolve()
     return this.backup('auto')
   }
   execute(command) { return submit(this.db,command) }

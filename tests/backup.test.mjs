@@ -54,7 +54,7 @@ test('TC-23 · arsip rusak, versi keliru, jalur menyimpang dan cadangan pengaman
   writeFileSync(invalid,changed)
   await assert.rejects(b.preview(invalid))
   const offset=file.length-36-file.readUInt32LE(file.length-36)
-  for(const edit of [m=>m.schema=999,m=>m.entries[0].key='../book.sqlite',m=>m.entries[0].size=100000000000]){
+  for(const edit of [m=>m.schema=999,m=>m.appVersion='0.99.0',m=>m.created='invalid',m=>m.entries[0].key='../book.sqlite',m=>m.entries[0].size=100000000000]){
     const info=JSON.parse(file.subarray(offset,-36))
     edit(info)
     const json=Buffer.from(JSON.stringify(info))

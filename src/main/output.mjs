@@ -33,6 +33,7 @@ function frame(profile, heading, subtitle, content, logo='', wide=false) {
     'tr{break-inside:avoid}th{background:#e8f5f2}small{display:block;color:#45585f;margin-top:3px}thead{display:table-header-group}' +
     '.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;overflow-wrap:normal}.totals{margin-left:auto;width:55%;break-inside:avoid}' +
     '.totals p{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #d5dfdf;padding-bottom:4px}.big{font-size:14px;color:#00665f}' +
+    (wide?'table{table-layout:fixed;font-size:8.5px}table .num{white-space:normal;overflow-wrap:anywhere}th,td{padding:5px 3px}':'')+
     'footer{margin-top:28px;padding-top:8px;border-top:1px solid #c9d4d3;color:#54646c;font-size:10px}</style></head><body>' +
     '<header>' + (logo?'<img alt="" src="'+h(logo)+'">':'') + '<div><h1>'+h(profile.name)+'</h1>' +
     h(profile.address)+(profile.phone?'<br>'+h(profile.phone):'')+'</div><div><h2>'+h(heading)+'</h2>'+h(subtitle)+
@@ -57,7 +58,7 @@ export function invoiceHtml(db,docId,logo,billId) {
   const h=escapeText
   check(d && profile, 'Dokumen tidak ditemukan.')
   const bill=billId ? db.get('bills',billId) : null
-  check(!billId || bill?.docId === docId,'Tagihan tidak sesuai.')
+  check(!billId || (bill?.docId === docId&&!bill.void),'Tagihan tidak sesuai.')
   const events=db.list('events',{docId})
   const cash=db.list('ledger',{docId}).filter(l=>l.cash)
   const names=Object.fromEntries(db.list('accounts').map(a=>[a.id,a.name]))
@@ -90,11 +91,19 @@ export function invoiceHtml(db,docId,logo,billId) {
     html+='</div>'
     if (d.due) html+='<p>Jatuh tempo '+h(d.due)+'</p>'
   }
-  const validPayments = bill ? new Set(events.filter(e=>e.details.billId===bill.id && !e.reversedBy).map(e=>e.id)) : null
-  const lines = cash.filter(l => !validPayments || validPayments.has(l.eventId))
-  if (lines.length) html+='<h3>Riwayat kas</h3>'+table(['Tanggal','Referensi','Akun','Jumlah'],lines.map(l=>'<tr><td>'+
+  // Only customer-side payments belong on an invoice for a mixed job.
+  const customer = ['sale','order'].includes(d.type)
+  const validPayments=new Set(events.filter(e=>{
+    if(e.reversedBy||e.kind==='reverse')return false
+    if(bill)return e.details.billId===bill.id
+    if(!customer)return true
+    if(e.kind==='pay')return ['ar','toBuyer'].includes(db.get('bills',e.details.billId)?.type)
+    return ['sale','order','advance','deliver','saleReturn','cancelOrder'].includes(e.kind)
+  }).map(e=>e.id))
+  const lines=cash.filter(l=>validPayments.has(l.eventId))
+  if (lines.length) html+='<h3>Riwayat pembayaran</h3>'+table(['Tanggal','Referensi','Akun','Jumlah'],lines.map(l=>'<tr><td>'+
     h(l.date)+'</td><td>'+h(l.no)+'</td><td>'+h(names[l.account])+'</td><td class="num">'+rupiah(l.debit-l.credit)+'</td></tr>'))
-  if (d.note) html+='<p>'+h(d.note)+'</p>'
+  if (d.note && d.type!=='order' && !bill) html+='<p>'+h(d.note)+'</p>'
   if (invoice) html+='<p>Terima kasih atas pesanan Anda.</p>'
   return frame(profile,title,bill?.no || d.no,html,logo)
 }

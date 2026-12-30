@@ -160,7 +160,7 @@ export function Editor({overlay}:{overlay:Overlay}){
     })
   }
   function field(key:string,label:string,rest:Partial<React.ComponentProps<typeof Input>>={}){
-    return <Input name={key} label={label} value={values[key]} onValue={s=>{update(key,s);clear()}} error={invalid(key)} {...rest}/>
+    return <Input name={key} label={label} value={values[key]} onValue={s=>{update(key,s);clear()}} error={invalid(key)||invalid(rest.name||label)} {...rest}/>
   }
   const priceField=(key:string,label:string)=><Amount label={label} name={key} value={values[key]} onValue={s=>update(key,s)} error={invalid(key)}/>
   function payment(index:number,patch:Partial<Payment>) {
@@ -182,16 +182,17 @@ export function Editor({overlay}:{overlay:Overlay}){
     void transact(mode,data,{id:requestId,detail:true}).catch(handle)
   }
   const keydown=(e:KeyboardEvent<HTMLDialogElement>)=>{
+    if(cancel)return
     if(e.key==='F3'){e.preventDefault();inputRef.current?.focus();inputRef.current?.select()}
     if(e.key==='F8'||e.ctrlKey&&e.key==='Enter'){e.preventDefault();submit()}
   }
   const title=buying?'Pembelian baru':order?'Pesanan baru':'Penjualan langsung'
   const shortage=estimate?.usage.filter(p=>p.shortage>0)||[]
   return <dialog className="editor" ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();if(!busy){if(cancel)askCancel(false);else leave()}}} onKeyDown={keydown}>
-    <div className="dialog-head"><div><h2>{title}</h2><small>{draft?'Melanjutkan draf':'Nomor otomatis saat dikonfirmasi'}</small></div>
+    <div className="dialog-head" inert={cancel}><div><h2>{title}</h2><small>{draft?'Melanjutkan draf':overlay.data?.replaces?'Dokumen pengganti':'Nomor otomatis saat dikonfirmasi'}</small></div>
       <input aria-label="Tanggal transaksi" name="date" type="date" min={state.profile.start} max={today()} value={values.date} onChange={e=>update('date',e.target.value)}/>
       <IconButton label="Tutup" icon={X} onClick={leave} disabled={busy}/></div>
-    <div className="editor-body">
+    <div className="editor-body" inert={cancel}>
       <div className="edit-main">
         <ItemSearch inputRef={inputRef} buy={buying} add={add}/>
         <div className="edit-lines-head"><span>Item</span><span>Jumlah</span><span>Harga (Rp)</span><span>Subtotal</span><span/></div>
@@ -326,7 +327,7 @@ export function Editor({overlay}:{overlay:Overlay}){
         </div>
       </aside>
     </div>
-    {cancel&&<div className="cancel-edit" role="alertdialog"><div className="card"><h2>Tutup tanpa menyimpan?</h2>
+    {cancel&&<div className="cancel-edit" role="alertdialog" aria-modal="true" aria-label="Tutup tanpa menyimpan"><div className="card"><h2>Tutup tanpa menyimpan?</h2>
       <p>Perubahan pada formulir ini akan hilang.</p><div className="action-row"><Button onClick={()=>askCancel(false)} autoFocus>Kembali</Button>
         <Button kind="danger" onClick={close}>Buang perubahan</Button></div></div></div>}
   </dialog>

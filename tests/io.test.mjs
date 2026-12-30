@@ -133,3 +133,44 @@ test('Layanan desktop menyimpan data lintas sesi, membatasi permintaan dan menca
   assert.equal(svc.read('report',{type:'sales',from:date,until:due}).rows.length,1)
   assert.match(readFileSync(svc.location,'utf8'),/drive/)
 })
+
+test('Faktur pemesan merahasiakan biaya dan pembayaran vendor, termasuk utang yang dilunasi',t=>{
+  const {exec,db,vendor}=fixture(t)
+  const job=exec('order',{lines:[{itemId:vendor.id,qty:1,rate:250000}],paid:80000,account,party,note:'Catatan produksi internal'})
+  const cost=exec('cost',{docId:job.docId,index:0,costType:'Maklon',party:'Partner cetak',amount:170000,account,paid:120000,due})
+  const ap=db.list('bills',{docId:job.docId})[0]
+  const payment=exec('pay',{billId:ap.id,amount:50000,account})
+  const deliver=exec('deliver',{docId:job.docId,paid:170000,account})
+  const print=invoiceHtml(db,job.docId)
+  assert.ok(print.includes(job.no)&&print.includes(deliver.no))
+  assert.ok(!print.includes(cost.no)&&!print.includes(payment.no))
+  assert.doesNotMatch(print,/120\.000|Rp50\.000|Partner cetak|Catatan produksi internal/)
+  assert.match(print,/Rp250\.000/)
+  const proof=invoiceHtml(db,job.docId,'',ap.id)
+  assert.ok(proof.includes(payment.no))
+  assert.match(proof,/Partner cetak/)
+})
+
+test('Salinan otomatis baru segera dibuat bila lokasi tujuan pindah',async t=>{
+  const home=mkdtempSync(join(tmpdir(),'bku-svc-'))
+  const drive=join(home,'drive')
+  const svc=new Service(home)
+  t.after(()=>{svc.work.close();rmSync(home,{recursive:true,force:true})})
+  svc.execute({action:'init',id:randomUUID(),data:{name:party,start:date}})
+  const first=await svc.automatic()
+  mkdirSync(drive)
+  svc.setDestination(drive)
+  const next=await svc.automatic()
+  assert.ok(next.path.startsWith(drive))
+  assert.ok(existsSync(first.path)&&existsSync(next.path))
+  assert.equal(await svc.automatic(),undefined)
+})
+
+test('Tagihan manual tidak dapat memakai nomor dokumen kredit atau nomor tagihan aktif', t=>{
+  const {exec,sell,bill,design,stat}=fixture(t)
+  const r=sell(design,1,50000,{paid:0,party,due})
+  for(const reference of [r.no.toLowerCase(),bill(r).no]){
+    assert.throws(()=>exec('manualBill',{type:'ar',counter:'4201',party,due,reference,amount:50000}),/sudah terdaftar/)
+  }
+  assert.equal(stat().ar,50000)
+})

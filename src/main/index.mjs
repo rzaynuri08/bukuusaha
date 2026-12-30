@@ -228,7 +228,8 @@ async function start() {
     }
     finishing=true
     try {
-      await service.automatic(true)
+      // A new book can close before the first scheduled backup.
+      await service.automatic(service.preferences.onClose)
     } catch(error) {
       log(error)
       const result=await dialog.showMessageBox(main,{type:'warning',message:'Cadangan saat keluar gagal.',
