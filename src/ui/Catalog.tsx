@@ -134,7 +134,7 @@ export function ImportDialog(){
   const {problem,handle}=useProblem()
   const [offset,move]=useState(0)
   const errors=data.filter(r=>r.error)
-  return <DialogBox title="Impor katalog Excel" wide sub="Gunakan kolom dari hasil ekspor katalog. Bahan komposisi harus sudah terdaftar."
+  return <DialogBox title="Impor katalog Excel" wide sub="Gunakan kolom dari hasil ekspor katalog. Bahan komposisi boleh disertakan dalam berkas yang sama."
     footer={<FormButtons form="import" text="Impor item" disabled={!data.length||!!errors.length}/>}>
     <form id="import" className="stack" onSubmit={e=>{e.preventDefault();void transact('importItems',{items:data.map(r=>r.data)}).catch(handle)}}>
       <Button icon={FileSpreadsheet} onClick={()=>void unwrap(window.buku.previewImport()).then(d=>{if(d){set(d);move(0)}}).catch(handle)}>Pilih berkas .xlsx</Button>

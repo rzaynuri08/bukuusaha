@@ -8,7 +8,7 @@ import { useBook,useProblem,useTask,unwrap,useData,useDelayed } from './hooks'
 import { bytes,fullDate,period,rp,shortDate,stamp,titleFor } from './format'
 import type { Backup,Overlay,Preferences,Restore,Range } from './model'
 
-const position=['balance','inventory','bills']
+const position=['balance','inventory','bills','age']
 export function Reports(){
   const {state,params}=useBook()
   const task=useTask()
@@ -24,13 +24,13 @@ export function Reports(){
   const result=useData('check',{until:dates.until},checking)
   const hasProduct=['sales','purchases','inventory','moves','best','waste'].includes(type)
   const hasAccount=['cash','journal','ledger'].includes(type)
-  const hasStatus=['jobs','purchases','sales','bills'].includes(type)
+  const hasStatus=['jobs','purchases','sales','bills','design','age'].includes(type)
   function change(next:string){
     select(next);search('');move(0);setAccount('');setItem('');setCategory('');setStatus('');check(false)
   }
   const update=(fn:(s:string)=>void)=>(s:string)=>{move(0);fn(s)}
   const download=(format:string)=>task(()=>unwrap(window.buku.export({format,report:filters})),'Laporan disimpan.')
-  const statuses=type==='bills'?['Belum dibayar','Sebagian','Lunas']:['Belum dibayar','Sebagian','Lunas','DP']
+  const statuses=type==='age'?['Belum dibayar','Sebagian']:type==='bills'?['Belum dibayar','Sebagian','Lunas']:['Belum dibayar','Sebagian','Lunas','DP']
   const totals=['Penjualan bersih','Laba kotor','Total HPP','Total beban','Laba sebelum pajak','Total aset','Total ekuitas',
     'Total kewajiban','Kewajiban + ekuitas','Saldo awal','Saldo akhir','Perubahan bersih']
   return <div className="page">
@@ -60,7 +60,7 @@ export function Reports(){
               <option value="">Semua akun</option>{state.accounts.filter(a=>type!=='cash'||a.cash).map(a=><option value={a.id} key={a.id}>{a.id} · {a.name}</option>)}</select>}
             {hasStatus&&<select aria-label="Status" value={status} onChange={e=>update(setStatus)(e.target.value)}><option value="">Semua status</option>
               {statuses.map(s=><option key={s}>{s}</option>)}
-              {['jobs','purchases'].includes(type)&&Object.entries(stageNames).map(([k,s])=><option key={k} value={k}>{s}</option>)}</select>}
+              {['jobs','purchases','design'].includes(type)&&Object.entries(stageNames).map(([k,s])=><option key={k} value={k}>{s}</option>)}</select>}
           </div>}
           {error||!r||loading?<Loading error={error}/>:<>
             <Table heads={r.columns} nums={[...r.money,...r.numbers]} empty={!r.rows.length} emptyText="Tidak ada data untuk filter dan periode ini.">
@@ -69,7 +69,7 @@ export function Reports(){
                 return <tr key={k} className={row.some(v=>totals.includes(String(v)))?'report-total':''}>{row.map((v,i)=>{
                   const num=r.money.includes(i)||r.numbers.includes(i)
                   const value=typeof v==='number'&&r.money.includes(i)?rp(v):v??'—'
-                  const ref=id&&i===(['sales','purchases','bills','moves','waste'].includes(type)?1:['ledger','journal'].includes(type)?2:0)
+                  const ref=id&&i===(['sales','purchases','bills','moves','waste','age'].includes(type)?1:['ledger','journal'].includes(type)?2:0)
                   return <td key={i} className={(num?'num ':'')+(num&&typeof v==='number'&&v<0?'red':'')}>
                     {ref?<LinkDoc id={id}>{value}</LinkDoc>:value}</td>
                 })}</tr>
@@ -85,7 +85,7 @@ export function Reports(){
         </div>}
         {checking&&(result.data?<Notice tone={result.data.ok?'good':'bad'}>{result.data.ok?
           'Neraca, jurnal, stok, uang muka, biaya pekerjaan, dan tagihan cocok.':JSON.stringify(result.data.checks)}</Notice>:<Loading error={result.error}/>)}
-        {['sales','purchases'].includes(type)&&<small>Pembayaran dan sisa adalah angka per dokumen. Untuk dokumen dengan banyak item, angka tersebut diulang setiap baris.</small>}
+        {['sales','purchases'].includes(type)&&<small>Mutasi mengikuti tanggal kejadian. Pembayaran dan sisa per akhir periode ditampilkan sekali per dokumen.</small>}
       </div>
     </div>
   </div>

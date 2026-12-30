@@ -119,12 +119,13 @@ function connect() {
     const book=await import('./spreadsheet.mjs')
     let data
     if (input.catalog) {
-      let items=service.db.list('items')
+      const catalog=service.db.list('items')
+      let items=catalog
       if (Array.isArray(input.ids)) {
         const ids=new Set(input.ids)
         items=items.filter(i=>ids.has(i.id))
       }
-      data=book.catalogTable(items)
+      data=book.catalogTable(items,catalog)
     } else data=service.read('report',input.report)
     const path=await savePath(data.title+(data.until?' '+data.until:''),ext)
     if (!path) return null

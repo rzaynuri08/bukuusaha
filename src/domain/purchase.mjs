@@ -88,10 +88,12 @@ export function advance(t, input) {
 }
 
 export function refund(t, type, amount, input) {
-  if (!amount) return
   const d = t.doc
   const value = money(input.refund, 'refund')
   check(value <= amount, 'Nominal refund melebihi hak pengembalian.', 'refund')
+  if (!amount) return
+  d.refundTotal=safe((d.refundTotal||0)+amount)
+  check(d.refundTotal<=d.paid,'Nilai refund melampaui pembayaran.')
   const buyer = type === 'toBuyer'
   if (value) {
     t.cash(input.account, buyer ? -value : value, 'Pengembalian dana')

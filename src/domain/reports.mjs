@@ -2,6 +2,8 @@ import { day, today, check, str, sum, safe, share, Q, units } from './numbers.mj
 import { stockTypes } from './pricing.mjs'
 import { labels, stageNames, billNames, incoming } from './accounts.mjs'
 import { openStages } from './sales.mjs'
+import { paymentState, outstanding, tradeReport } from './trade-report.mjs'
+export { paymentState } from './trade-report.mjs'
 
 export function range(from, until) {
   check(day(from, 'Dari') <= day(until, 'Sampai'), 'Tanggal awal melampaui tanggal akhir.')
@@ -52,21 +54,14 @@ function group(values, prefix) {
   return sum(Object.entries(values).filter(([code]) => code.startsWith(prefix)), ([, value]) => value)
 }
 
-export function paymentState(d) {
-  if (['cancelled', 'reversed'].includes(d.stage)) return stageNames[d.stage]
-  if (!['sale', 'purchase', 'order'].includes(d.type)) return '—'
-  const total = d.total - (d.cancelled || 0) - d.returns
-  if (d.paid >= total) return 'Lunas'
-  if (!d.paid) return 'Belum dibayar'
-  return d.type === 'order' && d.stage !== 'delivered' ? 'DP' : 'Sebagian'
-}
-
 export function summary(db, from, until) {
   range(from, until)
   const period = totals(db, from, until)
   const all = totals(db, '1900-01-01', until)
+  const opening = db.list('ledger', {cash:true,kind:'opening'}, {from,until})
   const cash = db.list('accounts').filter(a => a.cash).map(a => ({
-    ...a, balance: all[a.id] || 0, change: period[a.id] || 0
+    ...a, balance: all[a.id] || 0,
+    change: (period[a.id] || 0) - sum(opening.filter(l=>l.account===a.id),l=>l.debit-l.credit)
   }))
   const revenue = 0 - group(period, '41')
   const other = 0 - group(period, '42')
@@ -100,7 +95,11 @@ export function summary(db, from, until) {
 export function reconcile(db, until = '2199-12-31') {
   const s = summary(db, '1900-01-01', until)
   const bills = billsAt(db, until)
-  const docs = docsAt(db, until)
+  const docs = db.orderSnapshots ? [...db.orderSnapshots(until), ...db.orderSnapshots(until,'purchase')] : docsAt(db, until)
+  const controls = db.controls ? db.controls(until) : {
+    cash:sum(db.list('ledger',{cash:true},{until}),l=>l.debit-l.credit),
+    entries:0,stock:0,bills:0
+  }
   const moves = latest(db, 'moves', 'itemId', until)
   const byAccount = {}
   for (const code of ['1201','1203','2101','2102','2104']) {
@@ -113,7 +112,8 @@ export function reconcile(db, until = '2199-12-31') {
   const checks = {
     jurnal: sum(Object.values(s.all)), neraca: s.assets - s.liabilities - s.equity,
     stok: s.inventory - sum(moves, m => m.value), ...byAccount,
-    kas: s.cashStart + s.cashChange - s.cashTotal,
+    kas: controls.cash - s.cashTotal,
+    jurnalBermasalah: controls.entries, rantaiStok: controls.stock, tagihan: controls.bills,
     produksi: s.wip - sum(docs, d => d.wip),
     dp: s.dp - sum(docs.filter(d => d.type === 'order'), d => d.advance),
     belanja: s.prepaid - sum(docs.filter(d => d.type === 'purchase'), d => d.advance)
@@ -139,7 +139,7 @@ export function dashboard(db, from, until) {
     bills: due.slice(0, 5), overdue: due.filter(b => b.overdue).length,
     jobs: jobs.slice(0, 6), stages: {
       new: count('new'), ready: count('ready'), active: jobs.length - count('new') - count('ready'),
-      unpaid: orders.filter(d => !['cancelled','reversed'].includes(d.stage) && d.paid < d.total - d.returns).length
+      unpaid: orders.filter(d => outstanding(d)>0).length
     },
     series: db.daily?.(from, until) || []
   }
@@ -149,7 +149,7 @@ export const reportTitles = {
   profit: 'Laba rugi', cash: 'Arus kas', balance: 'Neraca', sales: 'Penjualan',
   purchases: 'Pembelian', inventory: 'Nilai persediaan', moves: 'Kartu stok',
   bills: 'Utang dan piutang', journal: 'Jurnal', ledger: 'Buku besar',
-  jobs: 'Laba per pesanan', best: 'Produk terlaris', waste: 'Gagal cetak', outsource: 'Maklon'
+  jobs: 'Laba per pesanan', best: 'Produk terlaris', waste: 'Gagal cetak', outsource: 'Maklon', design: 'Desain dan revisi', age: 'Umur tagihan'
 }
 
 export function report(db, input) {
@@ -207,7 +207,7 @@ export function report(db, input) {
       const changes = new Map()
       for (const l of db.list('ledger', {cash:true}, { from, until })) {
         if (input.account && l.account !== input.account) continue
-        if (l.kind === 'opening') { start += l.debit - l.credit; continue }
+        if (l.kind === 'opening') continue
         const r = changes.get(l.label) || [0,0]
         r[0] += l.debit
         r[1] += l.credit
@@ -258,49 +258,41 @@ export function report(db, input) {
         add([e.date,e.no,e.docNo,item.name,units(w.q),e.reason,w.production?'Produksi':'Kerugian',w.amount],e.docId)
       }
     }
+  } else if (['sales','best','purchases'].includes(type)) {
+    tradeReport(db,input,{layout,add,matches,itemOK})
+  } else if (type==='age') {
+    layout(['Tanggal','Referensi','Pihak','Jenis','Jatuh tempo','Belum lewat','1–30 hari','31–60 hari','61–90 hari','> 90 hari','Sisa'],[5,6,7,8,9,10])
+    for(const b of billsAt(db,until)){
+      if(!b.left || !matches([b.origin,b.no,b.party,b.phone]) || (input.status && b.status!==input.status))continue
+      const buckets=[0,0,0,0,0]
+      buckets[b.days===0?0:b.days<=30?1:b.days<=60?2:b.days<=90?3:4]=b.left
+      add([b.date,b.origin,b.party,billNames[b.type],b.due,...buckets,b.left],b.docId)
+    }
   } else {
-    const best = new Map()
-    if (type === 'jobs') layout(['Nomor','Nama','Status','Pendapatan','Biaya tercatat','Laba kotor','Keterangan'],[3,4,5])
-    if (type === 'outsource') layout(['Pesanan','Vendor','Tahap','Tenggat','Biaya','Ongkir','Dibayar'],[4,5,6])
-    if (type === 'purchases') layout(['Tanggal','Nomor','Pihak','Item','Jumlah','Diterima','Retur','Nilai baris','Pembayaran dok.','Sisa dok.','Status'],[7,8,9],[4,5,6])
-    if (type === 'sales') layout(['Penyerahan','Nomor','Pihak','Item','Jumlah','Bruto','Diskon','Retur','Bersih','HPP','Laba kotor','Dibayar dok.','Sisa dok.'],[5,6,7,8,9,10,11,12],[4])
-    if (type === 'best') layout(['Item','Kategori','Jumlah','Omzet bersih','HPP','Laba kotor'], [3,4,5],[2])
-    for (const d of docsAt(db, until)) {
-      const date = type === 'sales' || type === 'best' ? d.deliveryDate : d.date
-      if (!date || date < from || (input.status && ![d.stage,paymentState(d)].includes(input.status))) continue
-      const baseText = [d.no,d.party,d.phone,d.title]
-      if (type === 'jobs' || type === 'outsource') {
-        if (d.type !== 'order') continue
-        if (type === 'outsource') {
-          for (const v of d.vendors) if (matches([...baseText,v.party])) add([d.no,v.party,stageNames[v.stage],v.deadline,v.fee,v.freight,
-            d.costs.find(c => c.vendorId === v.id)?.paid || 0], d.id)
-        } else if (matches(baseText)) {
-          const done = d.stage === 'delivered'
-          const sales = done ? d.total-d.returns : 0
-          const cost = done ? sum(d.lines,l => l.cogs-(l.returnCost||0)) : d.cancelCost || d.wip
-          add([d.no,d.title || d.party,stageNames[d.stage],sales,cost,done ? sales-cost : null,
-            d.stage === 'cancelled' ? 'Dibatalkan' : !done ? 'Biaya sementara' : cost ? 'Sesuai biaya tercatat' : 'Biaya belum terverifikasi'], d.id)
-        }
-        continue
-      }
-      if (type === 'purchases' ? d.type !== 'purchase' : d.stage !== 'delivered') continue
-      const left = Math.max(0,d.total-(d.cancelled||0)-d.returns-d.paid)
-      for (const l of d.lines) {
-        if (!itemOK(l) || !matches([...baseText,l.code,l.name])) continue
-        const net = l.net-(l.returnValue||0), cogs = l.cogs-(l.returnCost||0)
-        if (type === 'sales') add([date,d.no,d.party,l.name,units(l.q-l.returnedQ),l.gross,l.cut,l.returnValue||0,net,cogs,net-cogs,d.paid,left], d.id)
-        if (type === 'purchases') add([date,d.no,d.party,l.name,units(l.q),units(l.receivedQ),units(l.returnedQ),l.net,d.paid,left,stageNames[d.stage]], d.id)
-        if (type === 'best') {
-          const row = best.get(l.itemId) || [l.name,l.category,0,0,0,0]
-          row[2] += l.q - l.returnedQ
-          row[3] += net
-          row[4] += cogs
-          row[5] += net - cogs
-          best.set(l.itemId, row)
-        }
+    if(type==='jobs')layout(['Nomor','Nama','Status','Pendapatan','Biaya tercatat','Laba kotor','Keterangan'],[3,4,5])
+    if(type==='outsource')layout(['Pesanan','Vendor','Tahap','Tenggat','Biaya','Ongkir','Dibayar'],[4,5,6])
+    if(type==='design')layout(['Pesanan','Pekerjaan','Pihak','Jenis','Tahap','Tenggat','Revisi','Batas','Biaya tambahan','Biaya langsung'],[8,9],[6,7])
+    const orders=db.orderSnapshots?db.orderSnapshots(until):docsAt(db,until,'order')
+    for(const d of orders){
+      if(d.lastDate<from || (input.status && ![d.stage,paymentState(d)].includes(input.status)))continue
+      const base=[d.no,d.party,d.phone,d.title]
+      if(type==='outsource'){
+        for(const v of d.vendors)if(matches([...base,v.party]))add([d.no,v.party,stageNames[v.stage],v.deadline,v.fee,v.freight,
+          d.costs.find(c=>c.vendorId===v.id)?.paid||0],d.id)
+      }else if(type==='design'){
+        if(!d.designType && !d.revisions.length && !d.lines.some(l=>l.kind==='service'))continue
+        if(matches([...base,d.designType,d.brief]))add([d.no,d.title||d.lines.find(l=>l.kind==='service')?.name||'',d.party,
+          d.designType,stageNames[d.stage],d.deadline,d.revisions.length,d.revisionLimit||'—',d.extraSales,
+          sum(d.costs.filter(c=>c.type==='Desain'),c=>c.amount)],d.id)
+      }else if(matches(base)){
+        const done=d.stage==='delivered'
+        const sales=done?d.total-d.returns:0
+        const cost=done?sum(d.lines,l=>l.cogs-(l.returnCost||0)):d.cancelCost||d.wip
+        const incomplete=d.lines.some(l=>l.kind!=='goods' && !l.cogs)
+        add([d.no,d.title||d.party,stageNames[d.stage],sales,cost,done?sales-cost:null,
+          d.stage==='cancelled'?'Dibatalkan':!done?'Biaya sementara':incomplete?'Periksa biaya langsung':'Sesuai biaya tercatat'],d.id)
       }
     }
-    for (const r of [...best.values()].sort((a,b) => b[3]-a[3])) { r[2] = units(r[2]); add(r) }
   }
   return result
 }

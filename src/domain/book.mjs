@@ -101,9 +101,18 @@ function admin(db, action, data, profile, uid) {
     }
     case 'item': return saveItem(db, data, uid)
     case 'importItems': {
-      const changes = rows(data.items, 1, 10000).map(row => {
+      const items = rows(data.items, 1, 10000)
+      const ordered = [...items.filter(x=>x.kind==='material'), ...items.filter(x=>x.kind!=='material')]
+      const changes = ordered.map(row => {
         check(!row.id, 'Impor hanya untuk item baru.')
-        return saveItem(db, row, uid).after
+        const parts = rows(row.parts || [], 0, 80).map(p=>{
+          if(!p.code)return p
+          const code=str(p.code,'Kode bahan',true,64).toUpperCase()
+          const source=db.list('items',{code})[0]
+          check(source?.kind==='material','Kode bahan tidak ditemukan. '+code)
+          return {...p,itemId:source.id}
+        })
+        return saveItem(db, {...row,parts}, uid).after
       })
       return { target: 'catalog', after: changes }
     }

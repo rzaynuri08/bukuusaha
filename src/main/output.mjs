@@ -1,6 +1,6 @@
-import { check, str, today, units } from '../domain/numbers.mjs'
+import { check, today, units } from '../domain/numbers.mjs'
 import { stageNames, labels, billNames } from '../domain/accounts.mjs'
-import { paymentState } from '../domain/reports.mjs'
+import { paymentState, outstanding, allocatedPayment } from '../domain/trade-report.mjs'
 
 export function rupiah(n) {
   return (n < 0 ? '−' : '') + 'Rp' + Math.abs(n || 0).toLocaleString('id-ID')
@@ -83,8 +83,9 @@ export function invoiceHtml(db,docId,logo,billId) {
     html+='<div class="totals">'+(d.lines.length?total('Subtotal',d.gross)+total('Diskon',-d.cut)+total('Biaya tambahan',d.surcharge+(d.expense||0)):'')+
       (d.returns?total('Retur',-d.returns):'')+(d.cancelled?total('Dibatalkan',-d.cancelled):'')+total('Total',value,true)
     if (['sale','order','purchase'].includes(d.type)) {
-      html+=total('Dibayar',d.paid)+(d.change?total('Kembalian',d.change):'')+
-        total('Sisa', ['cancelled','reversed'].includes(d.stage)?0:Math.max(0,value-d.paid),true)
+      html+=total('Dibayar',allocatedPayment(d))+(d.change?total('Kembalian',d.change):'')+
+        total('Sisa',outstanding(d),true)
+      if (d.refundTotal) html+=total('Refund terselesaikan',d.refunded||0)+total('Sisa refund',d.refundTotal-(d.refunded||0))
     }
     html+='</div>'
     if (d.due) html+='<p>Jatuh tempo '+h(d.due)+'</p>'

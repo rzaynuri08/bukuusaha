@@ -10,10 +10,11 @@ import { existingData,MaterialRows } from './Editor'
 import type { Material } from './Editor'
 import type { Action,Bag,Detail,Doc,Mode,Overlay,Attachment } from './model'
 
+import { outstanding, allocatedPayment } from '../domain/trade-report.mjs'
+
 const heading={sale:'Penjualan',order:'Pesanan',purchase:'Pembelian'}
 const cta={sale:'Penjualan baru',order:'Pesanan baru',purchase:'Pembelian baru'}
 const description={sale:'Riwayat penjualan langsung dan bukti transaksi.',order:'Kelola tenggat, produksi, penyerahan, dan uang muka.',purchase:'Catat belanja dan penerimaan barang per kiriman.'}
-const outstanding=(d:Doc)=>['cancelled','reversed'].includes(d.stage)?0:Math.max(0,d.total-(d.cancelled||0)-d.returns-d.paid)
 const openPurchase=(d:Doc)=>['ordered','shipping','partial'].includes(d.stage)
 const jobOpen=(d:Doc)=>d.type==='order'&&openStages.includes(d.stage)
 
@@ -158,7 +159,7 @@ function DetailBody({data}:{data:Detail}){
           <h3>{d.title||d.party||d.category||d.lines[0]?.name||titleFor(labels,d.type)}</h3>
           <small>{[d.title&&d.party,d.phone,d.deadline?'Tenggat '+shortDate(d.deadline):''].filter(Boolean).join(' · ')}</small></div>
         <div className="num"><small>{trade?'Total bersih':'Nilai'}</small><strong>{rp(net)}</strong>
-          {trade&&<small>Terbayar {rp(d.paid)} · Sisa {rp(outstanding(d))}</small>}</div>
+          {trade&&<small>Terbayar {rp(allocatedPayment(d))} · Sisa {rp(outstanding(d))}</small>}</div>
       </div>
       {d.change>0&&<div className="amount-banner"><b>Kembalian</b><strong>{rp(d.change)}</strong></div>}
       {d.replaces&&<Notice>Pengganti {d.replaces}.</Notice>}
@@ -190,6 +191,8 @@ function DetailBody({data}:{data:Detail}){
           {d.surcharge>0&&<div><dt>Biaya yang dialokasikan</dt><dd>{rp(d.surcharge)}</dd></div>}
           {d.expense>0&&<div><dt>Biaya nonperolehan</dt><dd>{rp(d.expense)}</dd></div>}
           {d.returns>0&&<div><dt>Retur</dt><dd>{rp(d.returns)}</dd></div>}
+          {!!d.refundTotal&&<><div><dt>Refund terselesaikan</dt><dd>{rp(d.refunded||0)}</dd></div>
+            <div><dt>Sisa refund</dt><dd>{rp(d.refundTotal-(d.refunded||0))}</dd></div></>}
           {purchase&&<div><dt>Nilai diterima</dt><dd>{rp(d.received)}</dd></div>}
           {d.advance>0&&<div><dt>{order?'DP pelanggan':'Uang muka belum terpakai'}</dt><dd>{rp(d.advance)}</dd></div>}
           {d.applied>0&&<div><dt>DP yang digunakan</dt><dd>{rp(d.applied)}</dd></div>}

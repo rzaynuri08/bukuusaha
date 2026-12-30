@@ -188,8 +188,35 @@ export class Storage {
   }
 
   totals(from, until) {
-    const results = this.stmt('SELECT account, SUM(debit) AS dr, SUM(credit) AS cr FROM ledger WHERE date BETWEEN ? AND ? GROUP BY account').all(from, until)
-    return Object.fromEntries(results.map(row => [row.account, safe(row.dr - row.cr)]))
+    const results = this.stmt('SELECT account, SUM(debit-credit) AS balance FROM ledger WHERE date BETWEEN ? AND ? GROUP BY account').all(from, until)
+    return Object.fromEntries(results.map(row => [row.account, safe(row.balance)]))
+  }
+
+  // Independent checks for damaged or inconsistent data. Individual journal
+  // discrepancies and broken stock chains can cancel out in an overall sum.
+  controls(until) {
+    const cash = this.stmt('SELECT coalesce(sum(debit-credit),0) AS value FROM ledger WHERE cash=1 AND date<=?').get(until).value
+    const entries = this.stmt(`SELECT count(*) AS n FROM (
+      SELECT e.id, e.data, sum(l.debit) AS dr, sum(l.credit) AS cr,
+        max(l.date<>e.date OR l.docId<>e.docId OR l.no<>e.no OR l.debit<0 OR l.credit<0
+          OR (l.debit>0)=(l.credit>0) OR l.cash<>(coalesce(json_extract(a.data,'$.cash'),'')<>'')
+          OR json_extract(l.data,'$.journalNo')<>e.journalNo) AS invalid
+      FROM events e LEFT JOIN ledger l ON l.eventId=e.id LEFT JOIN accounts a ON a.id=l.account
+      WHERE e.date<=? GROUP BY e.rowid
+      HAVING invalid OR coalesce(dr,0)<>coalesce(cr,0) OR coalesce(dr,0)<>json_extract(e.data,'$.debit')
+    )`).get(until).n
+    const stock = this.stmt(`SELECT count(*) AS n FROM (
+      SELECT qty,value,delta,amount,date,json_extract(data,'$.start') AS start,
+        json_extract(data,'$.beforeValue') AS beforeValue,
+        lag(qty,1,0) OVER item AS priorQty,lag(value,1,0) OVER item AS priorValue,lag(date) OVER item AS priorDate
+      FROM moves WHERE date<=? WINDOW item AS (PARTITION BY itemId ORDER BY rowid)
+    ) WHERE qty<0 OR value<0 OR (qty=0 AND value<>0) OR start<>priorQty OR beforeValue<>priorValue
+      OR priorQty+delta<>qty OR priorValue+amount<>value OR priorDate>date`).get(until).n
+    const bills = this.stmt(`SELECT count(*) AS n FROM bills b
+      LEFT JOIN billHistory h ON h.rowid=(SELECT max(rowid) FROM billHistory WHERE billId=b.id)
+      WHERE b.date<=? AND (h.id IS NULL OR json_extract(h.data,'$.state')<>json(b.data)
+        OR b."left"<0 OR b."left"<>json_extract(b.data,'$.amount')+json_extract(b.data,'$.adjusted')-json_extract(b.data,'$.paid'))`).get(until).n
+    return {cash,entries,stock,bills}
   }
 
   operating(from, until) {
@@ -200,7 +227,7 @@ export class Storage {
     return this.stmt(`SELECT date,
       sum(CASE WHEN account LIKE '41%' THEN credit-debit ELSE 0 END) AS sales,
       sum(CASE WHEN substr(account,1,1) IN ('4','5','6') THEN credit-debit ELSE 0 END) AS profit,
-      sum(CASE WHEN cash=1 THEN debit-credit ELSE 0 END) AS cash
+      sum(CASE WHEN cash=1 AND kind<>'opening' THEN debit-credit ELSE 0 END) AS cash
       FROM ledger WHERE date BETWEEN ? AND ? GROUP BY date ORDER BY date`).all(from, until)
   }
 
@@ -214,7 +241,7 @@ export class Storage {
     }
     if (stage) { cond.push('stage=?'); args.push(stage) }
     if (filter === 'active') cond.push("stage IN ('processing','design','approval','revision','approved','print','finishing')")
-    if (filter === 'unpaid') cond.push("stage NOT IN ('reversed','cancelled') AND json_extract(data,'$.paid') < json_extract(data,'$.total') - coalesce(json_extract(data,'$.cancelled'),0) - json_extract(data,'$.returns')")
+    if (filter === 'unpaid') cond.push("stage NOT IN ('reversed','cancelled') AND json_extract(data,'$.paid') - coalesce(json_extract(data,'$.refundTotal'),0) < json_extract(data,'$.total') - coalesce(json_extract(data,'$.cancelled'),0) - json_extract(data,'$.returns')")
     if (filter === 'pending') cond.push("stage IN ('ordered','shipping','partial')")
     if (open) cond.push("stage NOT IN ('reversed','cancelled','delivered','received','closed')")
     if (from) { cond.push('date>=?'); args.push(from) }
@@ -236,8 +263,8 @@ export class Storage {
     return this.stmt(sql).all(until).map(row => JSON.parse(row.data))
   }
 
-  orderSnapshots(until) {
-    const sql = "SELECT data FROM events WHERE rowid IN (SELECT max(e.rowid) FROM docs d JOIN events e ON d.id=e.docId WHERE d.type='order' AND e.date<=? GROUP BY e.docId)"
-    return this.stmt(sql).all(until).map(row => JSON.parse(row.data).after).filter(d => d.stage !== 'reversed')
+  orderSnapshots(until,type='order') {
+    const sql = "SELECT data FROM events WHERE rowid IN (SELECT max(e.rowid) FROM docs d JOIN events e ON d.id=e.docId WHERE d.type=? AND e.date<=? GROUP BY e.docId)"
+    return this.stmt(sql).all(type,until).map(row => JSON.parse(row.data).after).filter(d => d.stage !== 'reversed')
   }
 }

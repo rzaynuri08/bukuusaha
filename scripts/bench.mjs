@@ -1,4 +1,4 @@
-import { mkdtempSync,rmSync,statSync,readFileSync } from 'node:fs'
+import { mkdtempSync,rmSync,statSync } from 'node:fs'
 import { tmpdir,platform,release,cpus,totalmem } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
@@ -27,7 +27,6 @@ try {
   service=new Service(root)
   function run(action,data) {return service.execute({id:randomUUID(),action,data})}
   run('init',{name:'Tolok ukur sementara',start:'2025-01-01'})
-  const date='2025-01-01'
   run('opening',{cash:[{account:'1101',amount:10000000}]})
   const items=Array.from({length:nItems},(_,i)=>({
     code:'ITM-'+String(i+1).padStart(5,'0'),name:'Cetak dokumen '+(i+1),kind:i%3 ? 'service':'material',
@@ -57,9 +56,13 @@ try {
   time('listPage',()=>service.read('docs',{type:'sale',limit:50}))
   time('save',()=>sale(123,'2025-12-31'))
   time('monthlyProfit',()=>service.read('report',{type:'profit',...period}))
-  time('monthlySales',()=>service.read('report',{type:'sales',...period}))
+  const sales=time('monthlySales',()=>service.read('report',{type:'sales',...period}))
+  result.monthlyLines=sales.rows.length
+  const checks=time('reconciliation',()=>service.read('check',{until:period.until}))
   const totals=summary(service.db,period.from,period.until)
-  if(totals.profit!==totals.revenue || totals.assets!==totals.equity+totals.liabilities) throw Error('Rekonsiliasi gagal')
+  const net=sales.columns.indexOf('Bersih')
+  if(!checks.ok || totals.revenue!==sales.rows.reduce((n,r)=>n+r[net],0) ||
+    totals.profit!==totals.revenue || totals.assets!==totals.equity+totals.liabilities) throw Error('Rekonsiliasi gagal')
   console.log(JSON.stringify(result,null,2))
 } finally {
   if (service?.db.handle.isOpen) service.work.close()
