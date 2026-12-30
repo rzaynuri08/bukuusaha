@@ -1,0 +1,86 @@
+{
+  "name": "bukuusaha",
+  "productName": "BukuUsaha",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pembukuan offline untuk percetakan dan jasa desain",
+  "author": "BukuUsaha",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "src/main/index.mjs",
+  "scripts": {
+    "fetch:electron": "install-electron",
+    "dev": "npm run start",
+    "start": "npm run build:ui && electron .",
+    "build:ui": "vite build",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && npm run build:ui",
+    "test": "node scripts/test.cjs",
+    "test:domain": "node --test --test-isolation=none tests/domain.test.mjs",
+    "test:e2e": "npm run build && playwright test",
+    "bench": "node scripts/bench.mjs",
+    "dist:win": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "dist:linux": "npm run build && electron-builder --linux dir --x64 --publish never"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "fflate": "^0.8.2"
+  },
+  "devDependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^5.2.0",
+    "@playwright/test": "^1.57.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.0.12",
+    "lucide-react": "^0.468.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "typescript": "~5.9.3",
+    "vite": "^6.4.0"
+  },
+  "build": {
+    "appId": "id.bukuusaha.desktop",
+    "productName": "BukuUsaha",
+    "asar": true,
+    "files": [
+      "out/**/*",
+      "src/domain/**/*",
+      "src/main/**/*",
+      "assets/icon.png",
+      "package.json",
+      "!**/*.{md,map,ts}"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "BukuUsaha-${version}-Setup-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": true
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "icon": "assets/icon.png",
+      "category": "Office"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+node_modules/
+out/
+dist/
+release/
+coverage/
+test-results/
+playwright-report/
+*.log
+*.db
+*.db-*
+*.bku
+.env
+.DS_Store
+
+# Dokumen asli dan data lokal
+docs/PRD.md
+.local/
+*.sqlite*
+*.pdf
+*.xlsx
+*.csv
+*.bak
+*.pem
+*.key
+.env.*
