@@ -88,6 +88,10 @@ test('TC-24 · media lepas, retensi per usaha dan keamanan cadangan manual',asyn
   await assert.rejects(archive(a.db,a.live,join(external,'offline'),options),/drive/)
   assert.deepEqual(readdirSync(external),before)
   assert.equal(a.db.list('backups',{ok:false}).length,1)
+  const history=a.db.list('audit',{action:'backup'})
+  assert.deepEqual(history.map(h=>h.after.ok),[true,true,true,false])
+  assert.equal(history[0].after.path,manual.path)
+  assert.match(history.at(-1).reason,/drive/)
 })
 
 test('TC-30 · berkas kerja tersalin, tertaut, dikecualikan dan hilang',async t=>{

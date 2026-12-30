@@ -172,7 +172,12 @@ function admin(db, action, data, profile, uid) {
       check(!data.id || old, 'Draf tidak tersedia lagi.')
       const type = choice(data.type, ['order', 'sale', 'purchase'])
       check(!old || old.type === type, 'Jenis draf tidak sesuai.')
-      const after = { id: old?.id || uid(), type, date: today(), payload: draftPayload(db,data.payload,uid) }
+      const replaces=old?.replaces ?? str(data.replaces,'Dokumen asal',false,80)
+      if(replaces){
+        const original=db.get('docs',replaces)
+        check(original?.type===type && original.stage==='reversed','Dokumen asal tidak sesuai dengan jenis draf.')
+      }
+      const after = { id: old?.id || uid(), type, date: today(), replaces, payload: draftPayload(db,data.payload,uid) }
       db.put('drafts', after)
       return { target: after.id }
     }
@@ -230,12 +235,13 @@ export function submit(db, command, makeId = uuid, clock = () => new Date().toIS
     let result, log
     if (Object.hasOwn(actions, action)) {
       const t = new Posting(db, command, profile, makeId, at)
+      const draft=data.draftId ? db.get('drafts', data.draftId) : null
       if (data.draftId) {
-        const draft = db.get('drafts', data.draftId)
         check(draft && draft.type === action, 'Draf sudah diproses atau tidak sesuai.')
+        check(!data.replaces || data.replaces===draft.replaces,'Referensi draf pengganti berubah.')
       }
       actions[action](t, data)
-      const replaces = action==='opening'?profile.previousOpening:action==='count'?db.get('drafts',data.draftId)?.replaces:data.replaces
+      const replaces = action==='opening'?profile.previousOpening:draft?draft.replaces:data.replaces
       if (replaces) {
         const former = db.get('docs', replaces)
         check(!t.before && former?.stage === 'reversed' && former.type === action, 'Dokumen pengganti tidak sesuai.')

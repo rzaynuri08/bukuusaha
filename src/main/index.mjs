@@ -20,7 +20,7 @@ if (homeOverride && isAbsolute(homeOverride)) {
 app.setAppUserModelId('id.bukuusaha.desktop')
 protocol.registerSchemesAsPrivileged([{scheme:'buku',privileges:{standard:true,secure:true,supportFetchAPI:true}}])
 
-let main, service, timer, busy=false, finishing=false, readyToClose=false
+let main, service, timer, busy=false, finishing=false, readyToClose=false, editing=false
 const logDir=join(app.getPath('userData'),'logs')
 function log(error) {
   try {
@@ -112,6 +112,10 @@ async function output(input) {
 
 function connect() {
   endpoint('read',(key,filters)=>service.read(key,filters),false)
+  endpoint('editing', value=>{
+    check(typeof value==='boolean','Penanda perubahan tidak valid.')
+    editing=value
+  },false)
   endpoint('submit',command=>service.execute(command))
   endpoint('print',output)
   endpoint('export',async input=>{
@@ -217,6 +221,9 @@ async function start() {
   main.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   main.webContents.on('will-navigate',e=>e.preventDefault())
   main.webContents.on('will-attach-webview',e=>e.preventDefault())
+  main.webContents.on('did-start-navigation',(_event,_url,samePage,isMainFrame)=>{
+    if (isMainFrame && !samePage) editing=false
+  })
   main.once('ready-to-show',()=>main.show())
   main.on('close',async e=>{
     if (readyToClose) return
@@ -228,6 +235,13 @@ async function start() {
     }
     finishing=true
     try {
+      if(editing) {
+        const {response}=await dialog.showMessageBox(main,{type:'question',
+          message:'Transaksi belum disimpan.',
+          detail:'Kembali untuk menyimpan draf atau tutup BukuUsaha dan buang perubahan ini.',
+          buttons:['Kembali ke transaksi','Buang perubahan dan tutup'],defaultId:0,cancelId:0})
+        if(response!==1){finishing=false;return}
+      }
       // A new book can close before the first scheduled backup.
       await service.automatic(service.preferences.onClose)
     } catch(error) {

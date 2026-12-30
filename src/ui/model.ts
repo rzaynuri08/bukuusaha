@@ -81,6 +81,7 @@ export type Reply<T>=Promise<{ok:true;data:T}|{ok:false;field:string;message:str
 export type Imported={line:number;name:string;code:string;error:string;data:Bag}[]
 export interface Bridge {
   read:<T extends keyof Read>(key:T,input?:Bag)=>Reply<Read[T]>
+  editing:(value:boolean)=>Reply<void>
   submit:(command:{id:string;action:Action;data:Bag})=>Reply<Receipt>
   print:(options:Bag)=>Reply<{path?:string;printed?:boolean}|null>
   export:(options:Bag)=>Reply<{path:string}|null>

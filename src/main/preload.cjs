@@ -7,6 +7,7 @@ const invoke = async (channel, ...args) => {
 }
 contextBridge.exposeInMainWorld('buku', {
   read: (key, filters) => invoke('read', key, filters),
+  editing: value => invoke('editing', value),
   submit: command => invoke('submit', command),
   print: data => invoke('print', data),
   export: data => invoke('export', data),

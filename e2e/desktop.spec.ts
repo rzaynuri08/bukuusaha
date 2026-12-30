@@ -44,7 +44,10 @@ const test = base.extend<{desktop:{app:ElectronApplication;page:Page;home:string
         const log=join(home,'logs','app.log')
         if(existsSync(log)) console.error(readFileSync(log,'utf8').slice(-4000))
       }
-      if(app)await app.close()
+      if(app){
+        if(page&&!page.isClosed()) await page.evaluate(async()=>{await window.buku?.editing(false)}).catch(()=>{})
+        await app.close()
+      }
       rmSync(home,{recursive:true,force:true,maxRetries:5,retryDelay:300})
     }
   }
@@ -203,4 +206,36 @@ test('TC-14, TC-15, TC-35 · aset lokal, DP, status produksi dan penyerahan',asy
     await expect(page.locator('main [role=alert]')).toHaveCount(0)
     if(['Laporan','Produk & jasa','Dashboard'].includes(label)) await snap(page,'07-'+label.split(' ')[0])
   }
+})
+
+test('Batalkan penutupan jendela, simpan draf, lanjutkan dan konfirmasi satu kali',async({desktop:{app,page}})=>{
+  await start(page)
+  await page.keyboard.press('F2')
+  await add(page,'DS-01')
+  await field(page,'Jumlah 1').fill('3')
+  await expect(page.locator('.final-total strong')).toHaveText('Rp150.000')
+  const message=await app.evaluate(async({BrowserWindow,dialog})=>{
+    const win=BrowserWindow.getAllWindows()[0]
+    const original=dialog.showMessageBox
+    return new Promise<string>(resolve=>{
+      dialog.showMessageBox=(async (...args:unknown[])=>{
+        dialog.showMessageBox=original
+        resolve((args.at(-1) as {message:string}).message)
+        return {response:0,checkboxChecked:false}
+      }) as typeof dialog.showMessageBox
+      win.close()
+    })
+  })
+  expect(message).toBe('Transaksi belum disimpan.')
+  await expect(field(page,'Jumlah 1')).toHaveValue('3')
+  await btn(page,'Simpan draf').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect((await read(page,'docs',{type:'sale'})).list).toHaveLength(0)
+  await btn(page,'Penjualan').click()
+  await btn(page,'Lanjutkan').click()
+  await expect(field(page,'Jumlah 1')).toHaveValue('3')
+  await page.keyboard.press('F8')
+  await expect(doc(page,/^INV-/)).toBeVisible()
+  expect((await read(page,'docs',{type:'sale'})).list).toHaveLength(1)
+  expect((await read(page,'start')).drafts).toHaveLength(0)
 })

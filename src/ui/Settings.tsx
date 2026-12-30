@@ -250,7 +250,7 @@ export function RestoreDialog(){
 const adminLabels:Record<string,string>={
   ...labels, init:'Pembuatan usaha',item:'Perubahan katalog',account:'Akun kas',category:'Kategori',lock:'Penguncian periode',
   draft:'Simpan draf',dropDraft:'Hapus draf',countDraft:'Draf opname',profile:'Profil usaha',attach:'Lampiran',relink:'Tautkan ulang',
-  restore:'Pemulihan',importItems:'Impor katalog',preferences:'Preferensi',destination:'Lokasi cadangan'
+  backup:'Pencadangan',restore:'Pemulihan',importItems:'Impor katalog',preferences:'Preferensi',destination:'Lokasi cadangan'
 }
 
 function PeriodLock(){

@@ -138,7 +138,13 @@ export async function unpack(file, parent) {
 
 function backupLog(db, kind, ok, path, message = '') {
   const log = { id:randomUUID(),at:new Date().toISOString(),date:today(),kind,ok,path,message }
-  db.put('backups',log)
+  db.transaction(()=>{
+    db.put('backups',log)
+    if(kind!=='restore')db.put('audit',{
+      id:log.id,at:log.at,date:log.date,action:'backup',target:'backup',
+      after:{kind,ok,path},reason:ok?'':message
+    })
+  })
   return log
 }
 

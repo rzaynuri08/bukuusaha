@@ -479,3 +479,21 @@ test('Peringatan biaya mengikuti baris yang rugi meski margin keseluruhan positi
   assert.deepEqual(estimate.belowCost,[1])
   assert.equal(estimate.margin,25400)
 })
+
+test('Koreksi yang disimpan sebagai draf selalu tertaut ke dokumen yang dibalik', t=>{
+  const {exec,db,sell,design,doc,stat}=fixture(t)
+  const sale=sell(design,1,50000)
+  const payload={rows:[{itemId:design.id,qty:'1',rate:'45000'}],values:{date,party:''}}
+  assert.throws(()=>exec('draft',{type:'sale',replaces:sale.docId,payload}),/asal tidak sesuai/)
+  exec('reverse',{eventId:sale.id,reason:'Nominal salah'})
+  const {target:draftId}=exec('draft',{type:'sale',replaces:sale.docId,payload})
+  exec('draft',{type:'sale',id:draftId,payload})
+  assert.equal(db.get('drafts',draftId).replaces,sale.docId)
+  assert.equal(stat().revenue,0)
+  const data={draftId,account,paid:45000,lines:payload.rows}
+  assert.throws(()=>exec('sale',{...data,replaces:'lain'}),/Referensi draf/)
+  const replacement=exec('sale',data)
+  assert.equal(doc(replacement).replacesId,sale.docId)
+  assert.equal(db.get('drafts',draftId),undefined)
+  assert.equal(stat().revenue,45000)
+})

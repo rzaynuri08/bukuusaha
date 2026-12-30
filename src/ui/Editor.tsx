@@ -104,6 +104,7 @@ export function Editor({overlay}:{overlay:Overlay}){
   const buying=mode==='purchase',order=mode==='order',direct=mode==='sale'
   const draft=state.drafts.find(d=>d.id===overlay.id)
   const init=(draft?.payload||overlay.data||{}) as Partial<DraftData>
+  const replaces=draft?.replaces||(typeof overlay.data?.replaces==='string'?overlay.data.replaces:'')
   const [rows,setRows]=useState<Row[]>(init.rows||[])
   const [values,setValues]=useState<Values>({date:today(),party:'',phone:'',due:addDays(7),pay:order?'none':'full',
     discount:'',discountMode:'amount',surcharge:'',freight:'',service:'',expense:'',note:'',receive:'full',source:'',
@@ -113,6 +114,13 @@ export function Editor({overlay}:{overlay:Overlay}){
   const [payments,setPayments]=useState<Payment[]>(init.payments||[{account:defaultAccount,amount:''}])
   const [expanded,expand]=useState<string>('')
   const [cancel,askCancel]=useState(false)
+  const [changed,setChanged]=useState(false)
+  const dirty=!!(changed||rows.length||values.note||values.title||values.party)
+  useEffect(()=>{
+    if(!dirty)return
+    void window.buku.editing(true)
+    return ()=>{void window.buku.editing(false)}
+  },[dirty])
   const [requestId]=useState(crypto.randomUUID())
   const ref=useRef<HTMLDialogElement>(null)
   const inputRef=useRef<HTMLInputElement>(null)
@@ -166,9 +174,9 @@ export function Editor({overlay}:{overlay:Overlay}){
   function payment(index:number,patch:Partial<Payment>) {
     setPayments(prev=>prev.map((p,i)=>i===index?{...p,...patch}:p))
   }
-  function leave(){if(rows.length||values.note||values.title||values.party)askCancel(true);else close()}
+  function leave(){if(dirty)askCancel(true);else close()}
   function saveDraft(){
-    void transact('draft',{id:overlay.id,type:mode,payload:{rows,values,payments}},{message:'Draf tersimpan di daftar transaksi.'}).catch(handle)
+    void transact('draft',{id:overlay.id,type:mode,replaces,payload:{rows,values,payments}},{message:'Draf tersimpan di daftar transaksi.'}).catch(handle)
   }
   function submit(){
     if (busy||cancel)return
@@ -176,7 +184,7 @@ export function Editor({overlay}:{overlay:Overlay}){
     if(calculation.error){handle(Object.assign(Error(calculation.error),{field:calculation.field}));return}
     const parts=rows.flatMap((row,i)=>(row.actual??materialEstimate(i)).map(p=>({...p,index:i})))
     const pay=values.pay==='full'?[{account:payments[0].account,amount:total}]:values.pay==='none'?[]:payments
-    const data={...values,draftId:overlay.id,replaces:overlay.data?.replaces,lines:rows,payments:pay,paid,
+    const data={...values,draftId:overlay.id,replaces,lines:rows,payments:pay,paid,
       ...(!order&&!buying&&!credit?{party:'',phone:'',due:''}:{}),materials:direct?parts:undefined,
       receive:values.receive==='full',shipping:values.receive==='shipping'}
     void transact(mode,data,{id:requestId,detail:true}).catch(handle)
@@ -188,8 +196,8 @@ export function Editor({overlay}:{overlay:Overlay}){
   }
   const title=buying?'Pembelian baru':order?'Pesanan baru':'Penjualan langsung'
   const shortage=estimate?.usage.filter(p=>p.shortage>0)||[]
-  return <dialog className="editor" ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();if(!busy){if(cancel)askCancel(false);else leave()}}} onKeyDown={keydown}>
-    <div className="dialog-head" inert={cancel}><div><h2>{title}</h2><small>{draft?'Melanjutkan draf':overlay.data?.replaces?'Dokumen pengganti':'Nomor otomatis saat dikonfirmasi'}</small></div>
+  return <dialog className="editor" ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();if(!busy){if(cancel)askCancel(false);else leave()}}} onKeyDown={keydown} onInputCapture={()=>setChanged(true)}>
+    <div className="dialog-head" inert={cancel}><div><h2>{title}</h2><small>{replaces?(draft?'Draf pengganti':'Dokumen pengganti'):draft?'Melanjutkan draf':'Nomor otomatis saat dikonfirmasi'}</small></div>
       <input aria-label="Tanggal transaksi" name="date" type="date" min={state.profile.start} max={today()} value={values.date} onChange={e=>update('date',e.target.value)}/>
       <IconButton label="Tutup" icon={X} onClick={leave} disabled={busy}/></div>
     <div className="editor-body" inert={cancel}>
@@ -269,7 +277,7 @@ export function Editor({overlay}:{overlay:Overlay}){
         </div>
         <div className="editor-note">
           <input aria-label="Catatan transaksi" placeholder={order?'Catatan produksi…':'Catatan transaksi (opsional)…'} value={values.note} onChange={e=>update('note',e.target.value)}/>
-          <Button icon={Save} onClick={saveDraft} disabled={busy||!!overlay.data?.replaces}>Simpan draf</Button>
+          <Button icon={Save} onClick={saveDraft} disabled={busy}>Simpan draf</Button>
         </div>
       </div>
       <aside className="checkout">
