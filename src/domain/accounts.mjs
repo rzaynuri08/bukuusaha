@@ -22,7 +22,7 @@ export const billAccount = { ar: '1201', ap: '2101', loan: '2102', fromVendor: '
 export const billNames = { ar: 'Piutang', ap: 'Utang', loan: 'Pinjaman', fromVendor: 'Refund masuk', toBuyer: 'Refund keluar' }
 export const incoming = type => ['ar', 'fromVendor'].includes(type)
 export const prefixes = {
-  opening: 'SAL', sale: 'INV', order: 'ORD', purchase: 'PUR', receipt: 'REC', stage: 'TAH', consume: 'PAK',
+  opening: 'SAL', sale: 'INV', order: 'ORD', purchase: 'PUR', shipment: 'SHP', receipt: 'REC', stage: 'TAH', consume: 'PAK',
   pay: 'PAY', advance: 'DP', deliver: 'KRM', vendor: 'MKN', cost: 'BIA', waste: 'GGL',
   cancelOrder: 'BTL', cancelPurchase: 'BLS', saleReturn: 'SR', purchaseReturn: 'PR',
   income: 'INC', expense: 'EXP', capital: 'MOD', draw: 'PRV', transfer: 'TRF', manualBill: 'TAG',
@@ -30,7 +30,7 @@ export const prefixes = {
 }
 export const labels = {
   opening: 'Saldo awal', sale: 'Penjualan langsung', order: 'Pesanan', purchase: 'Pembelian',
-  receipt: 'Penerimaan barang', stage: 'Tahap pekerjaan', consume: 'Pemakaian bahan', advance: 'Uang muka',
+  shipment: 'Pengiriman pembelian', receipt: 'Penerimaan barang', stage: 'Tahap pekerjaan', consume: 'Pemakaian bahan', advance: 'Uang muka',
   pay: 'Pembayaran tagihan', deliver: 'Penyerahan', cost: 'Biaya pekerjaan', vendor: 'Pesanan maklon',
   waste: 'Gagal cetak', cancelOrder: 'Pembatalan pesanan', cancelPurchase: 'Pembatalan sisa',
   saleReturn: 'Retur penjualan', purchaseReturn: 'Retur pembelian', income: 'Pemasukan lain',

@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react'
 export type Page = 'home'|'sales'|'jobs'|'production'|'buy'|'catalog'|'inventory'|'cash'|'bills'|'reports'|'prefs'
 export type Mode = 'sale'|'order'|'purchase'
 export type Action = Mode|'init'|'profile'|'opening'|'lock'|'item'|'importItems'|'account'|'category'|'draft'|'dropDraft'|
-  'countDraft'|'count'|'receipt'|'advance'|'consume'|'stage'|'deliver'|'pay'|'cost'|'vendor'|'vendorStage'|
+  'countDraft'|'count'|'shipment'|'receipt'|'advance'|'consume'|'stage'|'deliver'|'pay'|'cost'|'vendor'|'vendorStage'|
   'cancelOrder'|'cancelPurchase'|'saleReturn'|'purchaseReturn'|'income'|'expense'|'capital'|'draw'|'transfer'|
   'manualBill'|'adjust'|'reverse'|'revision'|'waste'
 export type Bag=Record<string,unknown>
@@ -18,9 +18,9 @@ export interface Item {
 }
 export interface Account {id:string;name:string;active:boolean;cash:string;balance:number;change:number}
 export interface Category {id:string;name:string;type:'expense'|'income';account:string}
-export interface Stock {id:string;code:string;name:string;unit:string;active:boolean;qty:number;value:number;avg:number;low:boolean;min:number;category:string}
+export interface Stock {id:string;lastId?:string;code:string;name:string;unit:string;active:boolean;qty:number;value:number;avg:number;low:boolean;min:number;category:string}
 export interface Draft {id:string;date:string;type:Mode|'count';payload:Bag;lines:CountLine[];replaces?:string}
-export interface CountLine {itemId:string;system:number;physical:string;value:string;reason:string}
+export interface CountLine {itemId:string;lastId?:string;system:number;physical:string;value:string;reason:string}
 export interface BackupLog {id:string;kind:string;at:string;date:string;ok:boolean;path:string;message:string}
 export interface State {
   profile:Profile;version:string;items:Item[];stocks:Stock[];accounts:Account[];categories:Category[];drafts:Draft[]
@@ -62,6 +62,7 @@ export interface Overview extends Range {
   cash:Account[];cashTotal:number;cashChange:number;cashStart:number;revenue:number;gross:number;profit:number;assets:number
   inventory:number;wip:number;dp:number;ar:number;ap:number;prepaid:number;expenses:number;other:number;cogs:number
   purchased:number;waste:number;low:Stock[];lowCount:number;bills:Bill[];overdue:number;jobs:Doc[]
+  leaders:{id:string;name:string;category:string;qty:string;net:number}[];design:Doc[]
   stages:{new:number;ready:number;active:number;unpaid:number}
   recent:{id:string;docId:string;no:string;kind:Action;date:string;label:string;amount:number}[]
   series:{date:string;sales:number;profit:number;cash:number}[]

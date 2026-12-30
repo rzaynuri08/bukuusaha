@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fixture, date, due, account, party, line } from './fixture.mjs'
 import { outstanding, paymentState } from '../src/domain/trade-report.mjs'
-import { report, reconcile } from '../src/domain/reports.mjs'
+import { itemData } from '../src/domain/pricing.mjs'
+import { report, reconcile, dashboard } from '../src/domain/reports.mjs'
 
 const feb='2026-02-02', march='2026-03-09', april='2026-04-01'
 const at=(db,type,from,until=from,filter={})=>report(db,{type,from,until,...filter})
@@ -141,4 +142,51 @@ test('Retur pembelian sebagian menjaga sisa pesanan dan refund terpisah', t=>{
   assert.equal(stat().ar,25000)
   assert.equal(stat().ap,0)
   assert.equal(db.documents({type:'purchase',filter:'unpaid'}).length,0)
+})
+
+test('Aliran dari perubahan ekuitas dan neraca ke buku besar yang memuat saldo awal serta akhir', t=>{
+  const {db,exec,stat,sell,design}=fixture(t)
+  exec('transfer',{account,to:'1102',amount:1000000,fee:2500})
+  exec('capital',{date:feb,account,amount:200000})
+  exec('draw',{date:feb,account,amount:50000})
+  sell(design,1,75000,{date:feb})
+  const first=at(db,'equity',date)
+  const second=at(db,'equity',feb)
+  assert.deepEqual(first.rows[0],['Ekuitas awal periode',5000000])
+  assert.deepEqual(first.rows.at(-1),['Ekuitas akhir periode',4997500])
+  assert.deepEqual(second.rows[0],['Ekuitas awal periode',4997500])
+  assert.deepEqual(second.rows.at(-2),['Perubahan bersih',225000])
+  assert.equal(second.rows.at(-1)[1],stat().equity)
+  assert.ok(at(db,'balance',feb).links.includes('account:'+account))
+  const ledger=at(db,'ledger',feb,feb,{account})
+  assert.equal(ledger.rows[0].at(-1),3997500)
+  assert.equal(ledger.rows.at(-1).at(-1),4222500)
+  assert.deepEqual(ledger.links.slice(1,-1).filter(Boolean).length,3)
+  assert.equal(at(db,'ledger',feb,feb,{account,query:'Nomor tidak ada'}).rows.length,0)
+})
+
+test('Riwayat stok menyimpan satuan, kode dan nilai sebelum item dialihkan ke bahan tanpa stok', t=>{
+  const {db,buy,sell,exec,goods}=fixture(t)
+  buy(goods,20,300)
+  sell(goods,20,500,{date:feb})
+  exec('item',{...itemData(goods),kind:'supply',unit:'pak',code:'NEW-01',name:'Bahan lain'})
+  const past=at(db,'inventory',date,date,{itemId:goods.id})
+  assert.deepEqual(past.rows,[[goods.code,goods.name,goods.unit,'20',300,6000]])
+  assert.deepEqual(past.links,['stock:'+goods.id])
+  assert.equal(at(db,'inventory',feb,feb,{itemId:goods.id}).rows.length,0)
+  assert.equal(at(db,'moves',date,feb,{itemId:goods.id}).rows.length,2)
+  assert.ok(reconcile(db,date).ok)
+})
+
+test('Dashboard membedakan penjualan dari antrean desain dan membuka produk yang tepat', t=>{
+  const {db,design,exec,sell}=fixture(t)
+  const order=exec('order',{lines:[line(design)],title:'Desain undangan',deadline:due})
+  sell(design,3,40000)
+  const stats=dashboard(db,date,date)
+  assert.equal(stats.design.length,1)
+  assert.equal(stats.design[0].id,order.docId)
+  assert.equal(stats.leaders.length,1)
+  assert.equal(stats.leaders[0].id,design.id)
+  assert.equal(stats.leaders[0].net,120000)
+  assert.equal(stats.leaders[0].qty,'3')
 })

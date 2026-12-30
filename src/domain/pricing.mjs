@@ -132,13 +132,20 @@ export function requiredMaterials(lines) {
 
 export function simulate(lines, stock) {
   const needs = new Map()
+  const belowCost = []
   let ink = 0, known = 0, unpricedInk = false, incomplete = false
-  for (const line of lines) {
+  for (const [index,line] of lines.entries()) {
     if (line.kind === 'print' && line.inkEstimate == null) unpricedInk = true
     if (line.inkEstimate) ink = safe(ink + line.inkEstimate)
     if (['print', 'vendor'].includes(line.kind) && !line.materials.length) incomplete = true
     const parts = line.kind === 'goods' ? [{ itemId: line.itemId, q: line.baseQ }] : line.materials
-    for (const p of parts) needs.set(p.itemId, safe((needs.get(p.itemId) || 0) + p.q))
+    let lineCost=0
+    for (const p of parts) {
+      needs.set(p.itemId, safe((needs.get(p.itemId) || 0) + p.q))
+      const balance=stock(p.itemId)
+      if (balance?.qty) lineCost=safe(lineCost+share(balance.value,p.q,balance.qty))
+    }
+    if (lineCost>line.net) belowCost.push(index)
   }
   const usage = Array.from(needs, ([id, q]) => {
     const balance = stock(id)
@@ -146,5 +153,5 @@ export function simulate(lines, stock) {
     known = safe(known + cost)
     return { itemId: id, q, cost, shortage: Math.max(0, q - (balance?.qty || 0)) }
   })
-  return { usage, known, ink, unpricedInk, incomplete, margin: sum(lines, x => x.net) - known - ink }
+  return { usage, known, ink, unpricedInk, incomplete, belowCost, margin: sum(lines, x => x.net) - known - ink }
 }

@@ -28,12 +28,14 @@ function latest(db, table, key, until) {
 
 export function stockAt(db, until) {
   const balances = new Map(latest(db, 'moves', 'itemId', until).map(m => [m.itemId, m]))
-  return db.list('items').filter(item => stockTypes.includes(item.kind)).map(item => {
+  return db.list('items').filter(item => stockTypes.includes(item.kind) || balances.get(item.id)?.qty).map(item => {
     const last = balances.get(item.id)
     const qty = last?.qty || 0
     const value = last?.value || 0
-    return { id: item.id, name: item.name, code: item.code, category: item.category,
-      unit: item.unit, min: item.min, active: item.active, qty, value,
+    const prior=last && qty>0 && (!stockTypes.includes(item.kind)||last.unit!==item.unit)
+    return { id: item.id, name: prior?last.name:item.name, code: prior&&last.code?last.code:item.code,
+      category:prior?last.category??item.category:item.category, lastId:last?.id||'',
+      unit: prior?last.unit:item.unit, min: item.min, active: item.active, qty, value,
       avg: qty ? share(value, Q, qty) : 0, low: item.active && qty <= item.min }
   })
 }
@@ -130,13 +132,18 @@ export function dashboard(db, from, until) {
   const jobs = orders.filter(d => openStages.includes(d.stage))
     .sort((a,b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'))
   const count = stage => jobs.filter(d => d.stage === stage).length
+  const design=jobs.filter(d=>['design','approval','revision'].includes(d.stage) ||
+    (['new','processing'].includes(d.stage) && (d.designType || d.lines.some(l=>l.kind==='service'))))
+  const top=report(db,{from,until,type:'best'})
+  const leaders=top.rows.slice(0,5).map((r,i)=>({id:top.links[i].slice(8),name:r[0],category:r[1],qty:r[2],net:r[3]}))
+    .filter(r=>r.net>0)
   const recent = db.list('events', {}, { from, until, reverse: true, limit: 6 })
     .map(e => ({ id: e.id, docId: e.docId, no: e.no, kind: e.kind, date: e.date,
       label: e.after.party || e.after.lines[0]?.name || e.after.category || e.note || labels[e.kind],
       amount: e.details.amount ?? e.details.receipt?.goods ?? e.effects.sales ??
         e.details.payments?.reduce((a,p) => a+p.amount, 0) ?? e.after.total }))
   return {
-    ...s, recent, low: stocks.slice(0, 5), lowCount: stocks.length,
+    ...s, recent, leaders, design:design.slice(0,5), low: stocks.slice(0, 5), lowCount: stocks.length,
     bills: due.slice(0, 5), overdue: due.filter(b => b.overdue).length,
     jobs: jobs.slice(0, 6), stages: {
       new: count('new'), ready: count('ready'), active: jobs.length - count('new') - count('ready'),
@@ -147,7 +154,7 @@ export function dashboard(db, from, until) {
 }
 
 export const reportTitles = {
-  profit: 'Laba rugi', cash: 'Arus kas', balance: 'Neraca', sales: 'Penjualan',
+  profit: 'Laba rugi', cash: 'Arus kas', balance: 'Neraca', equity: 'Perubahan ekuitas', sales: 'Penjualan',
   purchases: 'Pembelian', inventory: 'Nilai persediaan', moves: 'Kartu stok',
   bills: 'Utang dan piutang', journal: 'Jurnal', ledger: 'Buku besar',
   jobs: 'Laba per pesanan', best: 'Produk terlaris', waste: 'Gagal cetak', outsource: 'Maklon', design: 'Desain dan revisi', age: 'Umur tagihan'
@@ -174,25 +181,37 @@ export function report(db, input) {
   function itemOK(l) {
     return (!input.itemId || input.itemId === l.itemId) && (!input.category || input.category === l.category)
   }
-  if (['profit','cash','balance'].includes(type)) {
+  if (['profit','cash','balance','equity'].includes(type)) {
     const s = summary(db, from, until)
     if (type === 'profit') {
       layout(['Uraian', 'Jumlah'], [1])
-      for (const a of accounts.filter(a => a.id.startsWith('41'))) add([a.name, -(s.period[a.id] || 0)])
+      for (const a of accounts.filter(a => a.id.startsWith('41'))) add([a.name, -(s.period[a.id] || 0)],'account:'+a.id)
       add(['Penjualan bersih', s.revenue])
-      for (const a of accounts.filter(a => a.id.startsWith('5'))) add([a.name, s.period[a.id] || 0])
+      for (const a of accounts.filter(a => a.id.startsWith('5'))) add([a.name, s.period[a.id] || 0],'account:'+a.id)
       add(['Total HPP', s.cogs])
       add(['Laba kotor', s.gross])
-      for (const a of accounts.filter(a => a.id.startsWith('6') && s.period[a.id])) add([a.name, s.period[a.id]])
+      for (const a of accounts.filter(a => a.id.startsWith('6') && s.period[a.id])) add([a.name, s.period[a.id]],'account:'+a.id)
       add(['Total beban', s.expenses])
-      for (const a of accounts.filter(a => a.id.startsWith('42') && s.period[a.id])) add([a.name, -s.period[a.id]])
+      for (const a of accounts.filter(a => a.id.startsWith('42') && s.period[a.id])) add([a.name, -s.period[a.id]],'account:'+a.id)
       add(['Pendapatan lain', s.other])
       add(['Laba sebelum pajak', s.profit])
+    } else if (type==='equity') {
+      layout(['Uraian','Nilai'],[1])
+      const ownerChanges=-group(s.period,'3')
+      const initial=-(s.period['3101']||0)
+      const change=ownerChanges-initial+s.profit
+      add(['Ekuitas awal periode',s.equity-change])
+      for(const a of accounts.filter(a=>a.id.startsWith('3')&&a.id!=='3101')){
+        add([a.name,-(s.period[a.id]||0)],'account:'+a.id)
+      }
+      add(['Laba sebelum pajak',s.profit])
+      add(['Perubahan bersih',change])
+      add(['Ekuitas akhir periode',s.equity])
     } else if (type === 'balance') {
       layout(['Akun', 'Nama akun', 'Saldo'], [2])
       for (const g of ['1','2','3']) {
         for (const a of accounts.filter(x => x.id.startsWith(g))) {
-          add([a.id, a.name, (s.all[a.id] || 0) * (g === '1' ? 1 : -1)])
+          add([a.id, a.name, (s.all[a.id] || 0) * (g === '1' ? 1 : -1)],'account:'+a.id)
         }
         if (g === '3') add(['', 'Hasil usaha kumulatif', s.earnings])
         add(['', ({'1':'Total aset','2':'Total kewajiban','3':'Total ekuitas'})[g],
@@ -222,7 +241,7 @@ export function report(db, input) {
   } else if (type === 'inventory') {
     layout(['Kode','Nama','Satuan','Jumlah','Rata-rata','Nilai stok'], [4,5],[3])
     for (const l of stockAt(db, until)) if (itemOK({ ...l, itemId: l.id }) && matches([l.code,l.name,l.category])) {
-      add([l.code,l.name,l.unit,units(l.qty),l.avg,l.value])
+      add([l.code,l.name,l.unit,units(l.qty),l.avg,l.value],'stock:'+l.id)
     }
   } else if (type === 'moves') {
     layout(['Tanggal','Referensi','Bahan / barang','Alasan','Awal','Masuk','Keluar','Saldo','Biaya/unit','Nilai akhir'], [8,9],[4,5,6,7])
@@ -242,6 +261,7 @@ export function report(db, input) {
     const period = totals(db, from, until)
     for (const key in period) running[key] = (running[key] || 0) - period[key]
     layout(['Tanggal','Jurnal','Referensi','Akun','Uraian','Debit','Kredit', ...(type === 'ledger' ? ['Saldo D−K'] : [])],[5,6,7])
+    if (type==='ledger'&&input.account&&!q) add([from,'','',input.account+' · '+names[input.account],'Saldo awal',null,null,running[input.account]||0])
     for (const l of db.list('ledger',filter,{from,until}).sort((a,b) => a.date.localeCompare(b.date))) {
       running[l.account] = (running[l.account] || 0) + l.debit - l.credit
       if (matches([l.journalNo,l.no,l.memo,l.account,names[l.account],l.label])) {
@@ -249,6 +269,7 @@ export function report(db, input) {
           ...(type === 'ledger' ? [running[l.account]] : [])],l.docId)
       }
     }
+    if (type==='ledger'&&input.account&&!q) add([until,'','',input.account+' · '+names[input.account],'Saldo akhir',null,null,running[input.account]||0])
   } else if (type === 'waste') {
     layout(['Tanggal','Referensi','Pekerjaan','Bahan','Jumlah','Penyebab','Pembebanan','Nilai'],[7],[4])
     for (const e of db.list('events',{kind:'waste'},{from,until})) {

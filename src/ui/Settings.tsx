@@ -25,6 +25,18 @@ export function Reports(){
   const hasProduct=['sales','purchases','inventory','moves','best','waste'].includes(type)
   const hasAccount=['cash','journal','ledger'].includes(type)
   const hasStatus=['jobs','purchases','sales','bills','design','age'].includes(type)
+  function linkedValue(id:string,value:string|number){
+    if(id.startsWith('product:'))return <button className="doc-link" title="Buka penjualan item" onClick={()=>{
+      change('sales');setItem(id.slice(8))
+    }}>{value}</button>
+    if(id.startsWith('account:'))return <button className="doc-link" title="Buka buku besar" onClick={()=>{
+      change('ledger');setAccount(id.slice(8))
+    }}>{value}</button>
+    if(id.startsWith('stock:'))return <button className="doc-link" title="Buka kartu stok" onClick={()=>{
+      change('moves');setItem(id.slice(6))
+    }}>{value}</button>
+    return <LinkDoc id={id}>{value}</LinkDoc>
+  }
   function change(next:string){
     select(next);search('');move(0);setAccount('');setItem('');setCategory('');setStatus('');check(false)
   }
@@ -32,7 +44,7 @@ export function Reports(){
   const download=(format:string)=>task(()=>unwrap(window.buku.export({format,report:filters})),'Laporan disimpan.')
   const statuses=type==='age'?['Belum dibayar','Sebagian']:type==='bills'?['Belum dibayar','Sebagian','Lunas']:['Belum dibayar','Sebagian','Lunas','DP']
   const totals=['Penjualan bersih','Laba kotor','Total HPP','Total beban','Laba sebelum pajak','Total aset','Total ekuitas',
-    'Total kewajiban','Kewajiban + ekuitas','Saldo awal','Saldo akhir','Perubahan bersih']
+    'Total kewajiban','Kewajiban + ekuitas','Ekuitas awal periode','Ekuitas akhir periode','Saldo awal','Saldo akhir','Perubahan bersih']
   return <div className="page">
     <Title name="Laporan" subtitle="Seluruh angka berasal dari dokumen yang sudah dikonfirmasi.">
       <Period initial={params.from?'Tanggal khusus':'Bulan ini'} value={dates} set={v=>{setDates(v);move(0)}}/>
@@ -50,7 +62,7 @@ export function Reports(){
             <Button icon={Download} onClick={()=>download('csv')}>CSV</Button>
             <Outputs options={{report:filters}}/>
           </div>}>
-          {!['profit','balance'].includes(type)&&<div className="filters">
+          {!['profit','balance','equity'].includes(type)&&<div className="filters">
             {type!=='cash'&&<SearchBox value={query} set={update(search)} placeholder="Cari di laporan…"/>}
             {hasProduct&&<select aria-label="Item" value={itemId} onChange={e=>update(setItem)(e.target.value)}>
               <option value="">Semua item</option>{state.items.map(i=><option key={i.id} value={i.id}>{i.name}</option>)}</select>}
@@ -71,7 +83,7 @@ export function Reports(){
                   const value=typeof v==='number'&&r.money.includes(i)?rp(v):v??'—'
                   const ref=id&&i===(['sales','purchases','bills','moves','waste','age'].includes(type)?1:['ledger','journal'].includes(type)?2:0)
                   return <td key={i} className={(num?'num ':'')+(num&&typeof v==='number'&&v<0?'red':'')}>
-                    {ref?<LinkDoc id={id}>{value}</LinkDoc>:value}</td>
+                    {ref?linkedValue(id,value):value}</td>
                 })}</tr>
               })}
             </Table>
@@ -79,7 +91,7 @@ export function Reports(){
               <Pager offset={offset} size={75} set={move} more={r.rows.length>offset+75}/></div>
           </>}
         </Card>
-        {['profit','cash','balance'].includes(type)&&<div className="tool-row">
+        {['profit','cash','balance','equity'].includes(type)&&<div className="tool-row">
           <Button icon={BookOpenCheck} onClick={()=>{change('journal')}}>Buka jurnal periode ini</Button>
           <Button icon={ShieldCheck} onClick={()=>check(!checking)}>{checking?'Tutup pemeriksaan':'Periksa rekonsiliasi'}</Button>
         </div>}

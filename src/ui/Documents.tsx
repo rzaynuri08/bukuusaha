@@ -181,6 +181,7 @@ function DetailBody({data}:{data:Detail}){
           {(done||purchase&&d.stage!=='reversed'&&d.lines.some(l=>l.receivedQ>l.returnedQ))&&<Button icon={RotateCcw} onClick={()=>action(purchase?'purchaseReturn':'saleReturn')}>Retur</Button>}
           {done&&d.parts.length>0&&<Button onClick={()=>action('waste')}>Gagal cetak</Button>}
           {active&&<Button kind="quiet" onClick={()=>action('cancelOrder')}>Batalkan pesanan</Button>}
+          {pending&&<Button icon={Truck} onClick={()=>action('shipment')}>Perbarui kiriman</Button>}
           {pending&&<Button kind="quiet" onClick={()=>action('cancelPurchase')}>Batalkan sisa</Button>}
           {trade&&d.stage!=='reversed'&&<Button kind="plain" icon={Copy} onClick={()=>repeat()}>Ulangi</Button>}
         </div>
@@ -295,7 +296,7 @@ export function JobAction({overlay}:{overlay:Overlay}){
   const [v,set]=useState<Record<string,string>>({
     date:action==='reverse'&&d?.type==='opening'&&overlay.data?.kind==='opening'?d.date:today(),due:addDays(7),account:firstAccount,party:['vendor','cost'].includes(action)?'':d?.party||'',phone:['vendor','cost'].includes(action)?'':d?.phone||'',
     note:'',reason:'',stage:action==='vendorStage'?'received':d?.stage==='new'?'processing':'ready',index:String(index0),
-    amount:'',reference:'',costType:'Desain',qty:'1',value:'',paid:action==='deliver'&&d?String(outstanding(d)):'',
+    amount:'',reference:action==='shipment'?d?.reference||'':'',tracking:d?.tracking||'',invoice:d?.invoice||'',costType:'Desain',qty:'1',value:'',paid:action==='deliver'&&d?String(outstanding(d)):'',
     itemId:overlay.id||stockChoices[0]?.id||'',direction:'in',refund:'',partId:'',freight:'',deadline:''
   })
   const [approved,approve]=useState(false),[damaged,damage]=useState(false)
@@ -376,6 +377,12 @@ export function JobAction({overlay}:{overlay:Overlay}){
         {amount('paid','Pembayaran tambahan')}
         {Number(v.paid)>0&&cash('Akun penerimaan')}
         {remaining>Number(v.paid)&&<>{partyFields('Nama pihak')}{field('phone','Telepon (opsional)')}<Notice>Sisa piutang {rp(remaining-Number(v.paid))}</Notice></>}
+      </>}
+      {action==='shipment'&&d&&<>
+        <Notice>Resi dan faktur dapat diperbarui selama masih ada barang yang belum datang. Catat jumlah saat barang diterima.</Notice>
+        {field('tracking','Nomor resi')}
+        {field('invoice','Faktur penjual')}
+        {field('reference','Nomor pesanan')}
       </>}
       {action==='receipt'&&d&&<>
         <Table heads={['Item','Dipesan','Sudah diterima','Kiriman ini']} nums={[1,2,3]}>

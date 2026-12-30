@@ -4,13 +4,13 @@ import { product, stockTypes } from './pricing.mjs'
 import { accounts } from './accounts.mjs'
 import { Posting, balance } from './posting.mjs'
 import { opening, finance, pay, adjustment } from './finance.mjs'
-import { purchase, receipt, advance, cancelPurchase, purchaseReturn } from './purchase.mjs'
+import { purchase, shipment, receipt, advance, cancelPurchase, purchaseReturn } from './purchase.mjs'
 import { consume, sale, deliver, cancelOrder, saleReturn, openStages } from './sales.mjs'
 import { stage, revision, vendor, vendorStage, cost, waste, count } from './production.mjs'
 import { reverse } from './reverse.mjs'
 
 const actions = {
-  opening, sale, order: sale, purchase, receipt, advance, consume, stage,
+  opening, sale, order: sale, purchase, shipment, receipt, advance, consume, stage,
   deliver, pay, cost, vendor, vendorStage, cancelOrder, cancelPurchase, saleReturn, purchaseReturn,
   income: finance, expense: finance, capital: finance, draw: finance, transfer: finance, manualBill: finance,
   adjust: adjustment, count, reverse, revision, waste

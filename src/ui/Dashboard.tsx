@@ -132,6 +132,18 @@ export function Dashboard(){
         </Card>
       </div>
       <div className="dashboard-pair">
+        <Card title="Produk terlaris" className="list-card" sub="Berdasarkan omzet bersih" action={<Button kind="plain" onClick={()=>navigate('best')}>Semua produk <ArrowRight size={14}/></Button>}>
+          {d.leaders.length?<div className="line-list">{d.leaders.map((l,i)=><button key={l.id} onClick={()=>go('reports',{type:'sales',itemId:l.id,...dates})}>
+            <span className="soft-icon">{i+1}</span><span className="line-title"><b>{l.name}</b><small>{l.qty} terjual{l.category?' · '+l.category:''}</small></span>
+            <strong>{rp(l.net)}</strong><ChevronRight size={15}/></button>)}</div>:<Empty small title="Belum ada penjualan" text="Item yang sudah diserahkan akan muncul di sini."/>}
+        </Card>
+        <Card title="Antrean desain" className="list-card" action={<Button kind="plain" onClick={()=>go('production')}>Buka produksi <ArrowRight size={14}/></Button>}>
+          {d.design.length?<div className="line-list">{d.design.map(j=><button key={j.id} onClick={()=>detail(j.id)}>
+            <span className="line-title"><b>{j.title||j.party||j.lines[0].name}</b><small>{j.no} · {j.revisions.length} revisi</small></span>
+            <Stage stage={j.stage}/></button>)}</div>:<Empty small title="Tidak ada desain yang menunggu"/>}
+        </Card>
+      </div>
+      <div className="dashboard-pair">
         <Card title="Posisi keuangan" sub={'Per '+shortDate(d.until)} action={<Button kind="plain" onClick={()=>navigate('balance')}>Neraca <ArrowRight size={14}/></Button>}>
           <dl className="summary-lines">{[...d.cash.map(a=>[a.name,a.balance] as const),['Piutang',d.ar],['Utang',d.ap],['DP pelanggan',d.dp],['Uang muka pembelian',d.prepaid],['Pekerjaan dalam proses',d.wip]].map(([name,amount])=>
             <div key={name}><dt>{name}</dt><dd>{rp(Number(amount))}</dd></div>)}</dl>

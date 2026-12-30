@@ -79,7 +79,7 @@ export function tradeReport(db,input,{layout,add,matches,itemOK}) {
       }
     }
   }
-  for(const r of [...best.values()].sort((a,b)=>b[3]-a[3])){
-    if(r.slice(2).some(Boolean)){r[2]=units(r[2]);add(r)}
+  for(const [id,r] of [...best].sort((a,b)=>b[1][3]-a[1][3])){
+    if(r.slice(2).some(Boolean)){r[2]=units(r[2]);add(r,'product:'+id)}
   }
 }

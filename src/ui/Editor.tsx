@@ -250,6 +250,7 @@ export function Editor({overlay}:{overlay:Overlay}){
                   set={v=>edit(index,{actual:v})} reset={()=>edit(index,{actual:undefined})}/>}
               </div>}
               {isError&&<small className="red">{calculation.error}</small>}
+              {estimate?.belowCost.includes(index)&&<small className="red">Harga bersih di bawah biaya stok terukur.</small>}
             </div>
           })}
           {!!rows.length&&<div className="add-next"><Button kind="plain" icon={Plus} onClick={()=>inputRef.current?.focus()}>Tambah item</Button>

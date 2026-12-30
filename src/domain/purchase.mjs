@@ -66,6 +66,19 @@ function receive(t, input, d) {
   t.effect('purchased', goods)
 }
 
+export function shipment(t, input) {
+  const d = t.load(input.docId, ['purchase'])
+  check(['ordered','shipping','partial'].includes(d.stage), 'Pesanan sudah selesai atau dibatalkan.')
+  const tracking = str(input.tracking ?? d.tracking,'Resi',false,150)
+  const invoice = str(input.invoice ?? d.invoice,'Faktur',false,150)
+  const reference = input.reference == null ? d.reference : t.reference
+  check(d.stage==='ordered' || tracking!==d.tracking || invoice!==d.invoice || reference!==d.reference,
+    'Rincian pengiriman belum berubah.','tracking')
+  if (d.stage==='ordered') d.stage='shipping'
+  Object.assign(d,{tracking,invoice,reference})
+  t.details.shipment = {tracking,invoice,reference}
+}
+
 export function receipt(t, input) {
   const d = t.load(input.docId, ['purchase'])
   check(['ordered', 'shipping', 'partial'].includes(d.stage), 'Sisa pesanan tidak dapat diterima lagi.')

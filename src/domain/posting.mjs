@@ -134,7 +134,7 @@ export class Posting {
     const row = {
       id: this.uuid(), itemId, date: this.date, no: this.no, reason,
       start, beforeValue, delta, amount, qty, value, line,
-      unit: item.unit, account, name: item.name, eventId: this.id, docId: this.doc.id
+      unit: item.unit, account, name: item.name, code:item.code, category:item.category, eventId: this.id, docId: this.doc.id
     }
     this.moves.push(row)
     this.post(account, amount, item.name)
