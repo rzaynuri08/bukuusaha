@@ -9,12 +9,14 @@ import { summary } from '../src/domain/reports.mjs'
 const root=mkdtempSync(join(tmpdir(),'bukuusaha-bench-'))
 const count=Number(process.argv[2]||100000)
 const nItems=10000
+const samples=Number(process.argv[3]||20)
+if(!Number.isInteger(samples)||samples<1||samples>100 || !Number.isInteger(count)||count<=0) throw Error('Jumlah pengujian tidak valid.')
 let service
 const result={
   os:platform()+' '+release(),cpu:cpus()[0].model,ramGiB:Math.round(totalmem()/1024**3),
   version:process.versions.node,products:nItems,transactions:count,
   note:'Waktu proses utama Node.js + SQLite. Waktu tampilan Electron diukur terpisah.',
-  ms:{}
+  ms:{},samples,warm:{}
 }
 function time(label,fn) {
   const start=performance.now()
@@ -23,6 +25,16 @@ function time(label,fn) {
   return value
 }
 
+function sample(label,fn) {
+  const readings=[]
+  for(let i=0;i<samples;i++){
+    const start=performance.now()
+    fn(i)
+    readings.push(Math.round((performance.now()-start)*10)/10)
+  }
+  readings.sort((a,b)=>a-b)
+  result.warm[label]={median:readings[Math.ceil(samples/2)-1],p95:readings[Math.ceil(samples*0.95)-1],max:readings.at(-1)}
+}
 try {
   service=new Service(root)
   function run(action,data) {return service.execute({id:randomUUID(),action,data})}
@@ -63,6 +75,14 @@ try {
   const net=sales.columns.indexOf('Bersih')
   if(!checks.ok || totals.revenue!==sales.rows.reduce((n,r)=>n+r[net],0) ||
     totals.profit!==totals.revenue || totals.assets!==totals.equity+totals.liabilities) throw Error('Rekonsiliasi gagal')
+  sample('catalogSearch',i=>state.items.filter(it=>(it.name+' '+it.code+' '+it.barcode).toLowerCase().includes('dokumen '+i)))
+  sample('dashboard',()=>service.read('dashboard',period))
+  sample('listPage',i=>service.read('docs',{type:'sale',limit:50,offset:i*50}))
+  sample('monthlyProfit',()=>service.read('report',{type:'profit',...period}))
+  sample('monthlySales',()=>service.read('report',{type:'sales',...period}))
+  sample('save',i=>sale(400+i,'2025-12-31'))
+  sample('refresh',()=>service.read('start'))
+  if(!service.read('check',{until:period.until}).ok)throw Error('Rekonsiliasi setelah pengujian berulang gagal')
   console.log(JSON.stringify(result,null,2))
 } finally {
   if (service?.db.handle.isOpen) service.work.close()

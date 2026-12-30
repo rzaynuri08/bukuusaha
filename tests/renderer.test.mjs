@@ -88,6 +88,8 @@ test('React · beranda tanpa data, navigasi, semua menu dan laporan terisi dari 
   }
   const p=service.read('detail',{id:purchase.docId}).doc
   assert.match(modal({kind:'action',doc:p,action:'receipt'}),/30\.000/)
+  assert.match(modal({kind:'action',doc:p,action:'shipment'}),/Nomor resi/)
+  assert.match(modal({kind:'detail',id:p.id}),/Perbarui kiriman/)
   const count=submit('countDraft',{lines:[{itemId:paper.id}]})
   assert.match(modal({kind:'count',id:count.target}),/Fisik HVS A4/)
   for(const kind of ['item','finance','account','import','restore','opening','find'])assert.match(modal({kind}),/<dialog/)

@@ -162,11 +162,11 @@ kbd{font:600 11px 'Plus Jakarta Sans Variable','Segoe UI',sans-serif;color:var(-
 .metric strong{font-size:clamp(21px,1.75vw,29px);font-weight:740;line-height:1.36;letter-spacing:-.85px;margin-top:7px;max-width:100%;overflow-wrap:anywhere}
 .metric .long-value{font-size:clamp(17px,1.45vw,25px)}
 .metric small{font-size:11.5px}
-.metric.feature{color:white;background:linear-gradient(118deg,#006f60,#007965);border-color:#006f60}
+.metric.feature{color:white;background:linear-gradient(118deg,#006d5e,#00715f);border-color:#006f60}
 .metric.feature .metric-label,.metric.feature .metric-label>svg{color:#fff}
 .metric.feature .metric-icon{color:#fff;background:#ffffff22}
 .metric.feature small{color:#e1faf3}
-.metric-wave{position:absolute;bottom:-12px;right:-3px;opacity:.17;width:61%;z-index:-1;pointer-events:none}
+.metric-wave{position:absolute;bottom:-12px;right:-3px;opacity:.09;width:61%;z-index:-1;pointer-events:none}
 .trend,.order-summary{min-height:271px;display:flex;flex-direction:column}
 .trend .card-head{padding-bottom:12px}
 .chart-content{display:flex;align-items:stretch;flex:1;gap:12px;padding:4px 26px 36px 15px;font-size:11px;min-height:197px;font-variant-numeric:tabular-nums;color:var(--muted)}
