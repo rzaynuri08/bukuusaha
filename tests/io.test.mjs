@@ -174,3 +174,17 @@ test('Tagihan manual tidak dapat memakai nomor dokumen kredit atau nomor tagihan
   }
   assert.equal(stat().ar,50000)
 })
+
+test('Pencarian menemukan nomor penerimaan, jurnal, tagihan, resi, dan nama tanpa menggabungkan identitas', t=>{
+  const {db,exec,buy,goods,bill}=fixture(t)
+  const one=buy(goods,4,15000,{paid:0,receive:false,store:'Toko marketplace',tracking:'resi-0908',invoice:'faktur-MIX',party})
+  const two=buy(goods,2,23000,{paid:0,party,due})
+  const rec=exec('receipt',{docId:one.docId,receipts:[{index:0,qty:4}],due,party})
+  for(const query of [rec.no,rec.journalNo,bill(one).no,'marketplace','0908','faktur-mix']){
+    assert.deepEqual(db.documents({query}).map(d=>d.id),[one.docId])
+  }
+  assert.equal(db.documents({query:party}).length,2)
+  assert.equal(db.documents({query:'itemId'}).length,0)
+  assert.notEqual(bill(one).id,bill(two).id)
+  assert.equal(db.documents({query:"' or 1=1 --"}).length,0)
+})

@@ -3,8 +3,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { fixture, date, due, account, party, cash, line } from './fixture.mjs'
 import { Q, allocate, portion, quantity, units, day, money } from '../src/domain/numbers.mjs'
-import { itemData } from '../src/domain/book.mjs'
-import { quote, simulate } from '../src/domain/pricing.mjs'
+import { itemData, quote, simulate } from '../src/domain/pricing.mjs'
 import { report, reportTitles, reconcile, dashboard, billsAt } from '../src/domain/reports.mjs'
 import { Memory } from './memory.mjs'
 
@@ -203,6 +202,7 @@ test('TC-20 · idempoten, gagal setelah penyisipan jurnal, nomor tidak bocor', t
   const data={account,paid:50000,lines:[line(design)]}
   const a=exec('sale',data,id)
   assert.deepEqual(exec('sale',data,id),a)
+  assert.throws(()=>exec('sale',{...data,paid:100000},id),/sudah dipakai/)
   const before=stat()
   const put=db.put.bind(db)
   db.put=(table,row)=>{put(table,row);if(table==='ledger') throw Error('Gangguan disk')}
@@ -371,7 +371,10 @@ test('Pembulatan, dimensi, luas minimum dan alokasi senilai dokumen',t=>{
 test('Harga historis, konversi kemasan, biaya nonperolehan dan draf',t=>{
   const {exec,paper,doc,stock,stat,db}=fixture(t)
   const data={lines:[{...line(paper,2,500),pack:true,factor:10}],expense:50,account,paid:1050}
-  const {target:draftId}=exec('draft',{type:'purchase',payload:data})
+  const payload={values:{pay:'full'},rows:[{itemId:paper.id,qty:'2',rate:'500',pack:true,factor:'10'}]}
+  const {target:draftId}=exec('draft',{type:'purchase',payload})
+  assert.throws(()=>exec('draft',{type:'purchase',id:draftId,payload:{values:{},rows:'rusak'}}),/rincian/)
+  assert.equal(db.get('drafts',draftId).payload.rows[0].factor,'10')
   assert.equal(stat().prepaid,0)
   const r=exec('purchase',{...data,draftId})
   exec('item',{...itemData(paper),name:'Nama baru',factor:25})

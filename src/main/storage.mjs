@@ -248,8 +248,17 @@ export class Storage {
     if (from) { cond.push('date>=?'); args.push(from) }
     if (until) { cond.push('date<=?'); args.push(until) }
     if (query) {
-      cond.push("instr(lower(no || ' ' || json_extract(data,'$.party') || ' ' || json_extract(data,'$.phone') || ' ' || coalesce(json_extract(data,'$.reference'),'') || ' ' || coalesce(json_extract(data,'$.title'),'') || ' ' || json_extract(data,'$.lines')),lower(?)) > 0")
-      args.push(query)
+      cond.push(`(
+        instr(lower(concat_ws(' ',docs.no,json_extract(docs.data,'$.party'),json_extract(docs.data,'$.phone'),
+          json_extract(docs.data,'$.reference'),json_extract(docs.data,'$.title'),json_extract(docs.data,'$.invoice'),
+          json_extract(docs.data,'$.store'),json_extract(docs.data,'$.tracking'))),lower(?))>0
+        OR EXISTS(SELECT 1 FROM json_each(docs.data,'$.lines') l
+          WHERE instr(lower(concat_ws(' ',json_extract(l.value,'$.name'),json_extract(l.value,'$.code'))),lower(?))>0)
+        OR docs.id IN (SELECT e.docId FROM events e WHERE instr(lower(e.no),lower(?))>0 OR instr(lower(e.journalNo),lower(?))>0)
+        OR docs.id IN (SELECT b.docId FROM bills b WHERE instr(lower(concat_ws(' ',b.no,json_extract(b.data,'$.party'),
+          json_extract(b.data,'$.phone'))),lower(?))>0)
+      )`)
+      args.push(query,query,query,query,query)
     }
     const sql = 'SELECT data FROM docs' + (cond.length ? ' WHERE ' + cond.join(' AND ') : '') +
       ' ORDER BY date DESC,rowid DESC LIMIT ? OFFSET ?'

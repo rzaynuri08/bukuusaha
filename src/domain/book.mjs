@@ -1,6 +1,7 @@
-import { check, day, today, choice, str, rows, quantity, money, units } from './numbers.mjs'
+import { createHash, randomUUID } from 'node:crypto'
+import { check, day, today, choice, str, rows, money } from './numbers.mjs'
 import { product, stockTypes } from './pricing.mjs'
-import { accounts, prefixes } from './accounts.mjs'
+import { accounts } from './accounts.mjs'
 import { Posting, balance } from './posting.mjs'
 import { opening, finance, pay, adjustment } from './finance.mjs'
 import { purchase, receipt, advance, cancelPurchase, purchaseReturn } from './purchase.mjs'
@@ -14,7 +15,7 @@ const actions = {
   income: finance, expense: finance, capital: finance, draw: finance, transfer: finance, manualBill: finance,
   adjust: adjustment, count, reverse, revision, waste
 }
-const uuid = () => globalThis.crypto.randomUUID()
+const uuid = randomUUID
 export const uuidPattern = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 
 function profileInfo(data) {
@@ -78,9 +79,36 @@ function saveItem(db, data, uid) {
   return { before, after, target: after.id }
 }
 
-export function itemData(i) {
-  return { ...i, min: units(i.min), factor: units(i.factor), step: units(i.step), minSize: units(i.minSize),
-    parts: i.parts.map(p => ({ ...p, qty: units(p.q) })) }
+// Drafts may contain incomplete prices and quantities. Guard their shape now
+// and apply all posting rules when the operator actually confirms them.
+function draftPayload(db,payload,uid) {
+  check(payload && typeof payload==='object' && !Array.isArray(payload),'Isi draf tidak valid.')
+  const values=payload.values || {}
+  const validText=x=>typeof x==='string' && x.length<=4000
+  check(typeof values==='object' && !Array.isArray(values) && Object.values(values).every(validText),
+    'Nilai isian draf tidak sesuai.')
+  const payments=payload.payments===undefined?undefined:rows(payload.payments,1,30).map(row=>{
+    check(validText(row.account)&&validText(row.amount),'Periksa akun dan nominal pembayaran draf.')
+    return {account:row.account,amount:row.amount}
+  })
+  const lines=rows(payload.rows).map(line=>{
+    check(db.get('items',line.itemId),'Item draf tidak tersedia.')
+    const r={key:uid(),itemId:line.itemId}
+    for(const key of ['rate','qty','length','width','factor','rollWidth','discount','extra','note']){
+      const v=line[key]??''
+      check(validText(v),'Periksa isian item dalam draf.')
+      r[key]=v
+    }
+    r.pack=line.pack===true
+    r.toArea=line.toArea===true
+    r.discountMode=choice(line.discountMode||'amount',['amount','percent'])
+    if(line.actual!==undefined)r.actual=rows(line.actual).map(m=>{
+      check(Number.isInteger(m.index) && validText(m.itemId) && validText(m.qty),'Rincian bahan draf tidak sesuai.')
+      return {index:m.index,itemId:m.itemId,qty:m.qty}
+    })
+    return r
+  })
+  return {values,rows:lines,payments}
 }
 
 function admin(db, action, data, profile, uid) {
@@ -144,7 +172,7 @@ function admin(db, action, data, profile, uid) {
       check(!data.id || old, 'Draf tidak tersedia lagi.')
       const type = choice(data.type, ['order', 'sale', 'purchase'])
       check(!old || old.type === type, 'Jenis draf tidak sesuai.')
-      const after = { id: old?.id || uid(), type, date: today(), payload: data.payload }
+      const after = { id: old?.id || uid(), type, date: today(), payload: draftPayload(db,data.payload,uid) }
       db.put('drafts', after)
       return { target: after.id }
     }
@@ -186,13 +214,14 @@ function admin(db, action, data, profile, uid) {
 // One immutable command id per user intent, including all retries. Only return
 // its receipt after side effects and the audit record have committed together.
 export function submit(db, command, makeId = uuid, clock = () => new Date().toISOString()) {
-  check(command && uuidPattern.test(command.id) && typeof command.action === 'string' &&
+  check(command && typeof command.id==='string' && uuidPattern.test(command.id) && typeof command.action === 'string' &&
     command.data && typeof command.data === 'object' && !Array.isArray(command.data), 'Permintaan tidak valid.')
   const { id, action, data } = command
+  const signature=createHash('sha256').update(JSON.stringify(data)).digest('hex')
   return db.transaction(() => {
     const recorded = db.get('audit', id)
     if (recorded) {
-      check(recorded.action === action, 'Nomor permintaan sudah dipakai.')
+      check(recorded.action === action && (!recorded.signature||recorded.signature===signature), 'Nomor permintaan sudah dipakai.')
       return recorded.result
     }
     const profile = db.get('settings', 'profile')
@@ -228,7 +257,7 @@ export function submit(db, command, makeId = uuid, clock = () => new Date().toIS
       log = admin(db, action, data, profile, makeId)
       result = { id, target: log.target }
     }
-    db.put('audit', { id, action, at, date: today(), ...log, result })
+    db.put('audit', { id, action, at, date: today(), ...log, signature, result })
     return result
   })
 }

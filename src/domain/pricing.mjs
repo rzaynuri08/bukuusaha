@@ -1,4 +1,4 @@
-import { Q, check, choice, money, quantity, price, share, sum, safe, allocate, rows, str } from './numbers.mjs'
+import { Q, check, choice, money, quantity, price, share, sum, safe, allocate, rows, str, units } from './numbers.mjs'
 
 export const kinds = {
   goods: 'Barang jadi', print: 'Hasil produksi', service: 'Jasa desain', vendor: 'Maklon',
@@ -8,6 +8,11 @@ export const stockTypes = ['goods', 'material']
 export const sellTypes = ['goods', 'print', 'service', 'vendor']
 export const buyTypes = ['goods', 'material', 'ink', 'supply']
 export const methods = { unit: 'Per satuan', m: 'Panjang (m)', m2: 'Luas (m²)', manual: 'Manual' }
+
+export function itemData(i) {
+  return { ...i, min: units(i.min), factor: units(i.factor), step: units(i.step), minSize: units(i.minSize),
+    parts: i.parts.map(p => ({ ...p, qty: units(p.q) })) }
+}
 
 export function product(input, previous, get) {
   const kind = choice(input.kind, Object.keys(kinds), 'Jenis')

@@ -1,7 +1,6 @@
 import { useState,useMemo } from 'react'
 import { Box,Boxes,ClipboardCheck,Download,FileSpreadsheet,ImagePlus,PackageOpen,Pencil,Plus,RefreshCcw,Save,Trash2,Upload,AlertTriangle,BookOpen,PenTool,Printer,Droplets,SlidersHorizontal } from 'lucide-react'
-import { kinds,methods,stockTypes,sellTypes,buyTypes } from '../domain/pricing.mjs'
-import { itemData } from '../domain/book.mjs'
+import { kinds,methods,stockTypes,sellTypes,buyTypes,itemData } from '../domain/pricing.mjs'
 import { today,units } from '../domain/numbers.mjs'
 import { Badge,Button,Card,DialogBox,FormButtons,IconButton,Input,Amount,Area,Notice,Pager,SearchBox,Select,Table,Title,Toggle,Tabs } from './atoms'
 import { useBook,useProblem,unwrap,useData,useTask } from './hooks'
