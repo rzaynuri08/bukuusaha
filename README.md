@@ -2,14 +2,14 @@
 
 Aplikasi desktop untuk mengelola penjualan cetak, jasa desain, pesanan, persediaan dan pembukuan dalam rupiah. Aplikasi bekerja secara lokal untuk satu usaha, satu pengguna dan satu gudang. Transaksi harian, laporan, pencadangan dan pemulihan dapat berjalan tanpa internet.
 
-**Versi pengembangan 0.1.0.** Target distribusi adalah Windows 10 dan 11 x64. Pengujian instalasi, pembaruan dan pemulihan antarkomputer di Windows masih diperlukan sebelum rilis operasional. Gunakan data contoh saat mencoba.
+**Versi pengembangan 0.1.1.** Target distribusi adalah Windows 10 dan 11 x64. Pengujian instalasi, pembaruan dan pemulihan antarkomputer di Windows masih diperlukan sebelum rilis operasional. Gunakan data contoh saat mencoba.
 
 - [Panduan pemilik usaha](docs/Panduan.md) memuat contoh pembelian satu rim kertas, penjualan, DP, koreksi dan cadangan.
 - [Pengujian dan kesiapan rilis](docs/Pengujian.md) mencatat cakupan, hasil ukur dan pemeriksaan yang masih harus dilakukan.
 
 ## Menjalankan aplikasi
 
-Jika paket Linux sudah dibuat, buka `release/linux-unpacked/bukuusaha`. Pertahankan semua berkas di sekitar program tersebut. Di Windows, instal melalui berkas `BukuUsaha-0.1.0-Setup-x64.exe` setelah paket Windows berhasil dibuat dan diperiksa. Komputer pengguna tidak memerlukan instalasi Node.js atau server basis data.
+Jika paket Linux sudah dibuat, buka `release/linux-unpacked/bukuusaha`. Pertahankan semua berkas di sekitar program tersebut. Di Windows, instal melalui berkas `BukuUsaha-0.1.1-Setup-x64.exe` setelah paket Windows berhasil dibuat dan diperiksa. Komputer pengguna tidak memerlukan instalasi Node.js atau server basis data.
 
 Untuk pengembangan, gunakan Node.js 24 x64 dan npm. Dari direktori proyek, pasang dependensi terkunci dan unduh runtime Electron satu kali dengan koneksi internet.
 

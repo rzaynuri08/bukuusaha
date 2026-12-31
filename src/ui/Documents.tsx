@@ -489,7 +489,7 @@ function DetailBody({ data }: { data: Detail }) {
             </Button>
           )}
           <div className="grow" />
-          <Outputs options={{ docId: d.id }} />
+          <Outputs options={{ docId: d.id }} invoice={sale || order} />
           {active && (
             <Button kind="primary" icon={CheckCheck} onClick={() => action('deliver')}>
               Serahkan

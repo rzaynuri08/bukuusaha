@@ -20,7 +20,7 @@ test(
     const home = mkdtempSync(join(tmpdir(), 'bukuusaha-ipc-'))
     const handlers = new Map(),
       protocols = new Map()
-    let win, bridge, source, destination, bootError, printHtml
+    let win, bridge, source, destination, bootError, printHtml, printOptions
     const messages = []
     const session = new EventEmitter()
     session.setPermissionCheckHandler = fn => {
@@ -69,8 +69,15 @@ test(
               unhandle: () => {}
             }
           },
-          printToPDF: async () => Buffer.from('%PDF-test'),
-          print: (_opts, callback) => callback(true)
+          executeJavaScriptInIsolatedWorld: async () => 384,
+          printToPDF: async options => {
+            printOptions = options
+            return Buffer.from('%PDF-test')
+          },
+          print: (options, callback) => {
+            printOptions = options
+            callback(true)
+          }
         })
         if (options.webPreferences.preload) win = this
       }
@@ -196,6 +203,16 @@ test(
     assert.match(printHtml, /Uji IPC/)
     assert.match(printHtml, /Jasa desain/)
     assert.equal(readFileSync(destination, 'utf8'), '%PDF-test')
+    assert.equal(printOptions.pageSize, 'A4')
+    assert.equal((await bridge.print({ docId, paper: '58mm', pdf: true })).ok, true)
+    assert.equal(printOptions.pageSize.width, 58 / 25.4)
+    assert.equal(printOptions.pageSize.height, 104 / 25.4)
+    assert.match(printHtml, /width:58mm/)
+    assert.equal((await bridge.print({ docId, paper: '80mm' })).ok, true)
+    assert.deepEqual(printOptions.pageSize, { width: 80000, height: 104000 })
+    assert.equal(printOptions.margins.marginType, 'none')
+    assert.match(printHtml, /width:80mm/)
+    assert.equal((await bridge.print({ docId, paper: '500mm' })).ok, false)
     destination = join(home, 'laporan.csv')
     const report = { type: 'sales', from: date, until: date }
     assert.equal((await bridge.export({ report, format: 'csv' })).ok, true)

@@ -45,8 +45,13 @@ test('TC-31 · keluaran CSV, XLSX dan faktur memakai filter, pelolosan teks, dan
   assert.equal(copy.worksheets[0].rowCount, 2)
   assert.equal(copy.worksheets[0].getRow(2).getCell(3).value, '=2+2')
   assert.equal(copy.worksheets[0].getRow(2).getCell(10).value, 100000)
-  for (let k = 0; k < 2; k++) {
-    const invoice = invoiceHtml(db, r.docId)
+  for (const width of [0, 58, 80]) {
+    const invoice = invoiceHtml(db, r.docId, '', null, width)
+    if (width) {
+      assert.doesNotMatch(invoice, /<table>/)
+      assert.match(invoice, /Jatuh tempo/)
+      assert.match(invoice, /Cetak &lt;Uji&gt; &amp; Rekan/)
+    }
     assert.match(invoice, /Rp90\.000/)
     assert.match(invoice, /&lt;script&gt;contoh&lt;\/script&gt;/)
     assert.doesNotMatch(invoice, /<script>/)
@@ -171,11 +176,13 @@ test('Faktur pemesan merahasiakan biaya dan pembayaran vendor, termasuk utang ya
   const ap = db.list('bills', { docId: job.docId })[0]
   const payment = exec('pay', { billId: ap.id, amount: 50000, account })
   const deliver = exec('deliver', { docId: job.docId, paid: 170000, account })
-  const print = invoiceHtml(db, job.docId)
-  assert.ok(print.includes(job.no) && print.includes(deliver.no))
-  assert.ok(!print.includes(cost.no) && !print.includes(payment.no))
-  assert.doesNotMatch(print, /120\.000|Rp50\.000|Partner cetak|Catatan produksi internal/)
-  assert.match(print, /Rp250\.000/)
+  for (const width of [0, 58, 80]) {
+    const print = invoiceHtml(db, job.docId, '', null, width)
+    assert.ok(print.includes(job.no) && print.includes(deliver.no))
+    assert.ok(!print.includes(cost.no) && !print.includes(payment.no))
+    assert.doesNotMatch(print, /120\.000|Rp50\.000|Partner cetak|Catatan produksi internal/)
+    assert.match(print, /Rp250\.000/)
+  }
   const proof = invoiceHtml(db, job.docId, '', ap.id)
   assert.ok(proof.includes(payment.no))
   assert.match(proof, /Partner cetak/)

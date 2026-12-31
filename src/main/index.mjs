@@ -112,9 +112,11 @@ async function output(input) {
   const { db } = service
   const logo = attachmentViews(db, service.work.live, 'profile')[0]?.thumbnail
   const sheet = input.report ? service.read('report', input.report) : null
+  const paper = choice(input.paper ?? 'A4', ['A4', '58mm', '80mm'], 'Ukuran kertas')
+  const width = sheet || paper === 'A4' ? 0 : parseInt(paper, 10)
   const html = sheet
     ? reportHtml(service.profile, sheet, logo)
-    : invoiceHtml(db, input.docId, logo, input.billId)
+    : invoiceHtml(db, input.docId, logo, input.billId, width)
   const name = sheet ? sheet.title + ' ' + sheet.until : db.get('docs', input.docId).no
   const pdf = input.pdf === true
   const path = pdf ? await savePath(name, 'pdf') : null
@@ -141,11 +143,25 @@ async function output(input) {
     )
     try {
       await win.loadURL(route)
+      // The receipt has a fixed CSS width. Measure after the logo and fonts load.
+      // Electron takes inches for PDF, but microns for the native print dialog.
+      let pageSize = 'A4'
+      if (width) {
+        const pixels = await win.webContents.executeJavaScriptInIsolatedWorld(1, [
+          { code: 'document.fonts.ready.then(() => document.body.getBoundingClientRect().height)' }
+        ])
+        check(Number.isFinite(pixels) && pixels > 0, 'Ukuran invoice tidak dapat dihitung.')
+        const height = Math.min(2000, Math.ceil((pixels * 25.4) / 96) + 2)
+        pageSize = pdf
+          ? { width: width / 25.4, height: height / 25.4 }
+          : { width: width * 1000, height: height * 1000 }
+      }
       if (pdf) {
         const bytes = await win.webContents.printToPDF({
           printBackground: true,
-          preferCSSPageSize: true,
-          pageSize: 'A4'
+          preferCSSPageSize: !width,
+          pageSize,
+          ...(width && { margins: { top: 0, right: 0, bottom: 0, left: 0 } })
         })
         writeAtomic(path, bytes)
         return { path }
@@ -155,7 +171,8 @@ async function output(input) {
           {
             silent: false,
             printBackground: true,
-            pageSize: 'A4',
+            pageSize,
+            ...(width && { margins: { marginType: 'none' } }),
             landscape: !!sheet && sheet.columns.length > 6
           },
           (ok, reason) =>

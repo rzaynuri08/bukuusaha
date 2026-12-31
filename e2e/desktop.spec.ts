@@ -129,15 +129,26 @@ test('TC-01, TC-02, TC-31, TC-34 · kasir dengan keyboard, cetak PDF, saldo dan 
   expect(state.stocks.find(s => s.code === 'BHN-01')?.qty).toBe(4900000)
   expect((await read(page, 'bills')).length).toBe(0)
   await snap(page, '03-faktur')
-  const path = join(home, 'contoh.pdf')
-  await app.evaluate(({ dialog }, filePath) => {
-    dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as typeof dialog.showSaveDialog
-  }, path)
-  await btn(page, 'PDF').click()
-  await expect.poll(() => existsSync(path)).toBe(true)
-  expect(readFileSync(path).subarray(0, 4).toString()).toBe('%PDF')
+  const paper = field(page, 'Ukuran kertas invoice')
+  await expect(paper).toHaveValue('80mm')
+  for (const width of [80, 58]) {
+    await paper.selectOption(width + 'mm')
+    const path = join(home, 'contoh-' + width + '.pdf')
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as typeof dialog.showSaveDialog
+    }, path)
+    await btn(page, 'PDF').click()
+    await expect.poll(() => existsSync(path)).toBe(true)
+    const pdf = readFileSync(path).toString('latin1')
+    expect(pdf.startsWith('%PDF')).toBe(true)
+    const pages = [...pdf.matchAll(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/g)]
+    expect(pages).toHaveLength(1)
+    expect(Math.abs((Number(pages[0][1]) * 25.4) / 72 - width)).toBeLessThan(0.5)
+    expect((Number(pages[0][2]) * 25.4) / 72).toBeLessThan(150)
+  }
   await closeDoc(page)
   await page.reload()
+  expect(await page.evaluate(() => localStorage.getItem('invoicePaper'))).toBe('58mm')
   await expect(page.locator('.metric.feature strong')).toHaveText('Rp1.020.000')
   await expect(page.locator('.metrics')).toContainText('Rp18.500')
   expect((await read(page, 'docs', { type: 'sale' })).list).toHaveLength(1)
@@ -229,11 +240,13 @@ test('TC-14, TC-15, TC-35 · aset lokal, DP, status produksi dan penyerahan', as
   await page.keyboard.press('F8')
   const order = doc(page, /^ORD-/)
   await expect(order.locator('.doc-summary')).toContainText('DP')
+  await field(page, 'Ukuran kertas invoice').selectOption('58mm')
   await btn(page, 'Ubah tahap').click()
-  await field(page, 'Tahap pekerjaan').selectOption('ready')
+  await page.getByRole('combobox', { name: 'Tahap pekerjaan', exact: true }).selectOption('ready')
   await btn(page, 'Konfirmasi').click()
   await expect(order.locator('.doc-summary')).toContainText('Siap diambil')
   await expect(order.locator('.doc-summary')).toContainText('DP')
+  await expect(field(page, 'Ukuran kertas invoice')).toHaveValue('58mm')
   await snap(page, '06-pesanan')
   await btn(page, 'Serahkan').click()
   await field(page, 'Pembayaran tambahan').fill('0')

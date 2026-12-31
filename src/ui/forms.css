@@ -823,6 +823,11 @@ dialog[open] {
   justify-content: flex-end;
   flex-wrap: wrap;
 }
+select.invoice-paper {
+  width: auto;
+  min-height: 37px;
+  font-size: 12.5px;
+}
 .form-block {
   border-top: 1px solid var(--line);
   padding-top: 17px;

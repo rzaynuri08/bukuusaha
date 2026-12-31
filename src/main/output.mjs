@@ -89,7 +89,70 @@ export function reportHtml(profile, table, logo) {
   )
 }
 
-export function invoiceHtml(db, docId, logo, billId) {
+function receiptFrame(profile, title, no, content, logo, width) {
+  const h = escapeText
+  const narrow = width === 58
+  const contact = [profile.address, profile.phone]
+    .filter(Boolean)
+    .map(v => '<div>' + h(v) + '</div>')
+    .join('')
+  const image = logo ? '<img alt="" src="' + h(logo) + '">' : ''
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+    <style>
+      @page { margin:0 }
+      * { box-sizing:border-box }
+      body { margin:0; width:${width}mm; padding:3mm ${narrow ? 5 : 4}mm;
+        color:black; background:white; font:${narrow ? 9 : 10}pt/1.3 Arial,sans-serif;
+        font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+      header, footer, body>p { text-align:center; white-space:pre-wrap }
+      header img { display:block; margin:0 auto 1mm; max-height:14mm; max-width:70%; filter:grayscale(1) }
+      h1,h2,h3,p { margin:0 }
+      h1 { font-size:1.35em }
+      h2,h3 { font-size:1em }
+      h2 { text-transform:uppercase; margin-top:2mm }
+      body>p { margin:1mm 0 }
+      section,.totals,h3,footer { border-top:1px dashed black; margin-top:2mm; padding-top:2mm }
+      article,.totals,footer,header { break-inside:avoid }
+      article+article { margin-top:1.5mm }
+      article>div { white-space:pre-wrap }
+      article p,.totals p { display:flex; flex-wrap:wrap; column-gap:1mm; justify-content:space-between }
+      p b { margin-left:auto; text-align:right }
+      .totals p+p { margin-top:0.6mm }
+      .totals p:has(.big) { font-size:1.15em; font-weight:bold }
+      h3 { margin-bottom:1mm; break-after:avoid }
+      footer { font-weight:bold }
+    </style></head><body>
+    <header>${image}<h1>${h(profile.name)}</h1>${contact}<h2>${h(title)}</h2>${h(no)}</header>
+    ${content}</body></html>`
+}
+
+function receiptLine(l) {
+  const h = escapeText
+  const dimensions = l.length
+    ? '<div>' + units(l.q) + ' × (' + units(l.length) + (l.width ? ' × ' + units(l.width) : '') + ' cm)</div>'
+    : ''
+  const quantity = l.length ? units(l.billed) + (l.width ? ' m²' : ' m') : units(l.q) + ' ' + h(l.unit)
+  // Gross line amounts add up to the subtotal. Discounts and fees appear once below.
+  return (
+    '<article><strong>' +
+    h(l.name) +
+    '</strong>' +
+    (l.note ? '<div>' + h(l.note) + '</div>' : '') +
+    dimensions +
+    '<p><span>' +
+    quantity +
+    ' × ' +
+    rupiah(l.rate) +
+    '</span><b>' +
+    rupiah(l.gross) +
+    '</b></p>' +
+    (l.extra ? '<div>Termasuk tambahan ' + rupiah(l.extra) + '</div>' : '') +
+    '</article>'
+  )
+}
+
+export function invoiceHtml(db, docId, logo, billId, width = 0) {
   const d = db.get('docs', docId)
   const profile = db.get('settings', 'profile')
   const h = escapeText
@@ -99,7 +162,9 @@ export function invoiceHtml(db, docId, logo, billId) {
   const events = db.list('events', { docId })
   const cash = db.list('ledger', { docId }).filter(l => l.cash)
   const names = Object.fromEntries(db.list('accounts').map(a => [a.id, a.name]))
-  const invoice = ['sale', 'order'].includes(d.type) && d.stage === 'delivered'
+  const customer = ['sale', 'order'].includes(d.type)
+  if (width) check(customer && !bill && [58, 80].includes(width), 'Ukuran kertas tidak sesuai.')
+  const invoice = customer && d.stage === 'delivered'
   const title = bill ? billNames[bill.type] : invoice ? 'Bukti penjualan' : labels[d.type]
   const total = (label, value, big = false) =>
     '<p><span>' + h(label) + '</span><b' + (big ? ' class="big"' : '') + '>' + h(rupiah(value)) + '</b></p>'
@@ -114,7 +179,9 @@ export function invoiceHtml(db, docId, logo, billId) {
     h(bill?.date || d.deliveryDate || d.date) +
     ' &nbsp; · &nbsp; ' +
     h(bill ? (bill.left ? 'Belum lunas' : 'Lunas') : stageNames[d.stage]) +
-    (!bill && paymentState(d) !== '—' ? ' &nbsp; · &nbsp; ' + h(paymentState(d)) : '') +
+    (!bill && paymentState(d) !== '—' && paymentState(d) !== stageNames[d.stage]
+      ? (width ? '<br>' : ' &nbsp; · &nbsp; ') + h(paymentState(d))
+      : '') +
     '</p>'
   if (d.party || bill?.party)
     html += '<p><b>' + h(bill?.party || d.party) + '</b> &nbsp; ' + h(bill?.phone || d.phone) + '</p>'
@@ -128,7 +195,8 @@ export function invoiceHtml(db, docId, logo, billId) {
       total('Sisa', bill.left, true) +
       '</div>'
   } else {
-    if (d.lines.length)
+    if (width) html += '<section>' + d.lines.map(receiptLine).join('') + '</section>'
+    else if (d.lines.length)
       html += table(
         ['Rincian', 'Jumlah', 'Tarif', 'Diskon', 'Nilai'],
         d.lines.map(
@@ -163,10 +231,10 @@ export function invoiceHtml(db, docId, logo, billId) {
     const value = d.total - d.returns - (d.cancelled || 0)
     html +=
       '<div class="totals">' +
-      (d.lines.length
+      (d.lines.length && (!width || d.cut || d.surcharge || d.expense)
         ? total('Subtotal', d.gross) +
-          total('Diskon', -d.cut) +
-          total('Biaya tambahan', d.surcharge + (d.expense || 0))
+          (!width || d.cut ? total('Diskon', -d.cut) : '') +
+          (!width || d.surcharge || d.expense ? total('Biaya tambahan', d.surcharge + (d.expense || 0)) : '')
         : '') +
       (d.returns ? total('Retur', -d.returns) : '') +
       (d.cancelled ? total('Dibatalkan', -d.cancelled) : '') +
@@ -174,8 +242,11 @@ export function invoiceHtml(db, docId, logo, billId) {
     if (['sale', 'order', 'purchase'].includes(d.type)) {
       html +=
         total('Dibayar', allocatedPayment(d)) +
+        (width && d.change && d.type === 'sale' && !d.returns && invoice
+          ? total('Uang diterima', d.paid + d.change)
+          : '') +
         (d.change ? total('Kembalian', d.change) : '') +
-        total('Sisa', outstanding(d), true)
+        (!width || outstanding(d) ? total('Sisa', outstanding(d), true) : '')
       if (d.refundTotal)
         html +=
           total('Refund terselesaikan', d.refunded || 0) +
@@ -185,7 +256,6 @@ export function invoiceHtml(db, docId, logo, billId) {
     if (d.due) html += '<p>Jatuh tempo ' + h(d.due) + '</p>'
   }
   // Only customer-side payments belong on an invoice for a mixed job.
-  const customer = ['sale', 'order'].includes(d.type)
   const validPayments = new Set(
     events
       .filter(e => {
@@ -198,7 +268,26 @@ export function invoiceHtml(db, docId, logo, billId) {
       .map(e => e.id)
   )
   const lines = cash.filter(l => validPayments.has(l.eventId))
-  if (lines.length)
+  if (width && lines.length === 1 && lines[0].no === d.no) {
+    html += '<p>' + h(names[lines[0].account]) + '</p>'
+  } else if (width && lines.length) {
+    html +=
+      '<h3>Riwayat pembayaran</h3>' +
+      lines
+        .map(
+          l =>
+            '<article><div>' +
+            h(l.date) +
+            ' · ' +
+            h(l.no) +
+            '</div><p><span>' +
+            h(names[l.account]) +
+            '</span><b>' +
+            rupiah(l.debit - l.credit) +
+            '</b></p></article>'
+        )
+        .join('')
+  } else if (lines.length)
     html +=
       '<h3>Riwayat pembayaran</h3>' +
       table(
@@ -217,6 +306,10 @@ export function invoiceHtml(db, docId, logo, billId) {
         )
       )
   if (d.note && d.type !== 'order' && !bill) html += '<p>' + h(d.note) + '</p>'
+  if (width) {
+    if (invoice) html += '<footer>Terima kasih</footer>'
+    return receiptFrame(profile, title, d.no, html, logo, width)
+  }
   if (invoice) html += '<p>Terima kasih atas pesanan Anda.</p>'
   return frame(profile, title, bill?.no || d.no, html, logo)
 }

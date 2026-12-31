@@ -23,6 +23,8 @@ Contoh ini dimulai dengan kas Rp1.000.000 dan stok kosong. Gunakan katalog awal.
 5. Pilih **Lunas** dan akun penerimaan, lalu tekan `F8`. Jika menerima uang tunai Rp50.000, gunakan **Nominal** dan isi `50000`. Kembalian Rp30.000.
 6. Buka kembali nomor `INV-…` untuk mencetak atau menyimpan PDF. Mencetak ulang tidak mencatat penjualan baru.
 
+Untuk penjualan dan pesanan, pilih **Thermal 80 mm** (bawaan), **Thermal 58 mm** atau **A4** di sebelah tombol **PDF** dan **Cetak**. Aplikasi mengingat ukuran terakhir di komputer ini. Panjang struk mengikuti isinya. Saat mencetak, pilih printer yang sesuai, samakan lebar gulungan di pengaturan printer dan gunakan skala 100%. Laporan tetap memakai A4.
+
 | Pemeriksaan | Setelah pembelian | Setelah penjualan |
 | --- | ---: | ---: |
 | Kas tunai | Rp925.000 | Rp945.000 |

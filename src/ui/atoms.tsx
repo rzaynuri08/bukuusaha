@@ -614,19 +614,40 @@ export function FormButtons({
     </>
   )
 }
-export function Outputs({ options }: { options: Bag }) {
+export function Outputs({ options, invoice = false }: { options: Bag; invoice?: boolean }) {
+  const [paper, setPaper] = useState(() => {
+    const saved = invoice && typeof localStorage !== 'undefined' && localStorage.getItem('invoicePaper')
+    return saved === '58mm' || saved === 'A4' ? saved : '80mm'
+  })
+  const request = invoice ? { ...options, paper } : options
   const task = useTask()
   return (
     <div className="action-row">
+      {invoice && (
+        <select
+          className="invoice-paper"
+          aria-label="Ukuran kertas invoice"
+          title="Ukuran kertas untuk PDF dan cetak"
+          value={paper}
+          onChange={event => {
+            setPaper(event.target.value)
+            localStorage.setItem('invoicePaper', event.target.value)
+          }}
+        >
+          <option value="80mm">Thermal 80 mm</option>
+          <option value="58mm">Thermal 58 mm</option>
+          <option value="A4">A4</option>
+        </select>
+      )}
       <Button
         icon={FileDown}
-        onClick={() => task(() => unwrap(window.buku.print({ ...options, pdf: true })), 'PDF tersimpan.')}
+        onClick={() => task(() => unwrap(window.buku.print({ ...request, pdf: true })), 'PDF tersimpan.')}
       >
         PDF
       </Button>
       <Button
         icon={Printer}
-        onClick={() => task(() => unwrap(window.buku.print(options)), 'Dokumen dikirim ke printer.')}
+        onClick={() => task(() => unwrap(window.buku.print(request)), 'Dokumen dikirim ke printer.')}
       >
         Cetak
       </Button>
